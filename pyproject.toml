@@ -8,7 +8,7 @@ requires-python = ">=3.15.2,<3.16"
 dependencies = [
   "cloud-assessor-core",
   "fastapi==0.168.0",
-  "uvicorn==0.55.0",
+  "uvicorn==0.56.0",
   "pydantic==2.14.4",
 ]
 
@@ -27,7 +27,7 @@ azure = [
 dev = [
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
-  "ruff==0.17.6",
+  "ruff==0.17.7",
   "httpx==0.29.0",
   "pip-audit==2.10.1",
   # Only the tests read YAML (test_workflows.py, test_community_files.py and
