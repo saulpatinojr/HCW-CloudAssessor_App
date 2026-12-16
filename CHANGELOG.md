@@ -114,6 +114,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The image base moves to `python:3.15.3-slim-trixie`, the same digest as the website and the AddOn** (2026-12-16).
+  The HCW Python floor rose to 3.15.3 (HCW-HybridCloudWorks#2167), and the website's lab image and the AddOn already
+  run `python:3.15.3-slim-trixie@sha256:b70a7fb3…43e41d`; this repository was still on 3.15.2. Every `FROM` in
+  `infrastructure/docker/Dockerfile` and the three lines of `infrastructure/docker/versions.env` move together, so
+  `scripts/check-versions.sh` passes. `requires-python` stays `>=3.15.2,<3.16`: the newest uv cannot install 3.15.3
+  yet, and a floor no tool can install would break every local setup. No code change.
+- **`.pre-commit-config.yaml` names ruff 0.17.7 again**, the version `pyproject.toml` pins and CI runs; it still said
+  0.17.4 after the last ruff update.
+
 - **The "Protect main" ruleset asks for no approving review, and `repository-admin.yml` now writes it that way**
   (owner decision 2026-12-16). Pull requests here are opened under the owner's account, and GitHub never lets the
   author of a pull request approve it, so the rule's one approving review, code owner review and approval of the most
