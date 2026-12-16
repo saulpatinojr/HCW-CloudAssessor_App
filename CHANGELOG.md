@@ -114,6 +114,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The "Protect main" ruleset asks for no approving review, and `repository-admin.yml` now writes it that way**
+  (owner decision 2026-12-16). Pull requests here are opened under the owner's account, and GitHub never lets the
+  author of a pull request approve it, so the rule's one approving review, code owner review and approval of the most
+  recent push could only be met with the administrator override. The owner set the live ruleset to 0 approvals with
+  both switches off on 2026-12-16, which matches the website and the other HCW repositories; this is the step the
+  earlier entry below left to the owner. The `protect-main` task still wrote the old values, and its safety guard only
+  stops a run that would *weaken* the live ruleset, so its next run would have raised it back to 1 without a word. It
+  now writes 0, `false` and `false`. Conversation resolution, dismissing stale reviews, the extra approval for
+  unattributed changes, the required checks, and the deletion and force-push rules are unchanged.
+  `tests/unit/test_repository_admin_required_checks.py` follows: the expected payload has the new values, the three
+  "weaken this setting" cases for those settings are gone because they are already at their lowest, and the "only
+  strengthens" and "live is stricter" cases use settings that can still move. No run is needed: the live ruleset
+  already has these values.
 - **PyYAML, which only the tests use, now installs from a ready-built package, so the two build-tool pins are gone**
   (`TODO.md` T-035). PyYAML is the library the tests read YAML files with. Until now its newest release, 6.0.3, had no
   wheel (a ready-built package) for Python 3.15
