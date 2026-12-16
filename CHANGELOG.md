@@ -115,7 +115,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The image base moves to `python:3.15.3-slim-trixie`, the same digest as the website and the AddOn** (2026-12-16).
-  The HCW Python floor rose to 3.15.3 (HCW-HybridCloudWorks#2167), and the website's lab image and the AddOn already
+  The HCW Python floor rose to 3.15.3 (HCW-HybridCloudWorks#2168), and the website's lab image and the AddOn already
   run `python:3.15.3-slim-trixie@sha256:b70a7fb3…43e41d`; this repository was still on 3.15.2. Every `FROM` in
   `infrastructure/docker/Dockerfile` and the three lines of `infrastructure/docker/versions.env` move together, so
   `scripts/check-versions.sh` passes. `requires-python` stays `>=3.15.2,<3.16`: the newest uv cannot install 3.15.3
