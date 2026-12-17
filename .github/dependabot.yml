@@ -40,9 +40,13 @@ updates:
   - package-ecosystem: terraform
     directory: /infrastructure/terraform/appliance-azure
     schedule: { interval: weekly }
-    # main.tf allows azurerm "~> 4.0" (any 4.x). Dependabot kept proposing 5.x, could not write it under that constraint
-    # ("Content didn't change!") and failed every run from 2026-11-14. Minor and patch releases still move; a move to
-    # 5.x is a deliberate change of its own. The MigrateOrchestrator App made the same change (its #156).
+    # main.tf allows azurerm "~> 4.0" (any 4.x) and azuread "~> 3.0" (any 3.x). Dependabot kept proposing azurerm 5.x,
+    # could not write it under that constraint ("Content didn't change!") and failed its runs since at least 2026-10-14.
+    # azuread 4.x would fail the same way, so both skip major versions only; minor and patch releases still move, and a
+    # move to a new major version is a deliberate change of its own. The MigrateOrchestrator App made the azurerm change
+    # (its #156).
     ignore:
       - dependency-name: "hashicorp/azurerm"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "hashicorp/azuread"
         update-types: ["version-update:semver-major"]
