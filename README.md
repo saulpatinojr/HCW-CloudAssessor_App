@@ -15,8 +15,7 @@ paraphrased FinOps, Well-Architected cost and Zero Trust criteria.**
 Zero Trust fall short, criterion by criterion, with the evidence for each finding and an honest statement of what it
 could not see. A free version that needs no Azure access is the lab edition,
 [HCW-CloudAssessor_AddOn](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn): it takes a Resource Graph export
-instead, and will appear at [hybridcloudworks.com/tools/cloud-assessment](https://hybridcloudworks.com/tools/cloud-assessment)
-once its first image is published.
+instead, and you can try it at [hybridcloudworks.com/tools/cloud-assessment](https://hybridcloudworks.com/tools/cloud-assessment).
 
 A container-focused Well-Architected Review assessment benchmarking Azure infrastructure against the FinOps
 Foundation Framework, the Azure Well-Architected Framework Cost Optimization pillar, and Zero Trust security
