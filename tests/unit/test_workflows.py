@@ -263,6 +263,17 @@ def test_dependabot_never_edits_the_generated_exports_and_groups_the_actions():
     assert by_ecosystem["github-actions"]["groups"]["github-actions"]["patterns"] == ["*"]
 
 
+def test_dependabot_skips_azurerm_major_versions_only():
+    """main.tf allows azurerm "~> 4.0"; a 5.x proposal cannot be written under it and fails the whole Terraform run."""
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    terraform = next(entry for entry in config["updates"] if entry["package-ecosystem"] == "terraform")
+    assert terraform["ignore"] == [
+        {"dependency-name": "hashicorp/azurerm", "update-types": ["version-update:semver-major"]}
+    ]
+    main_tf = (ROOT / "infrastructure" / "terraform" / "appliance-azure" / "main.tf").read_text(encoding="utf-8")
+    assert 'source = "hashicorp/azurerm", version = "~> 4.0"' in main_tf
+
+
 def test_no_checkout_in_any_workflow_leaves_the_token_on_disk():
     """zizmor artipacked: a checkout keeps GITHUB_TOKEN in .git/config unless told not to. Nothing in these workflows
     pushes with git or fetches with it after the checkout (the release workflows' version check runs only local

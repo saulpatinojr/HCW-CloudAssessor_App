@@ -460,6 +460,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Dependabot's weekly Terraform update stops failing.** It tried to move `hashicorp/azurerm` from 4.81.0 to 5.x
+  (5.16.0 on 2026-12-16), which `infrastructure/terraform/appliance-azure/main.tf` does not allow (`~> 4.0`, any 4.x),
+  so its file updater stopped with "Content didn't change!" and the run failed on 2026-11-14, 2026-11-17 and
+  2026-12-16. `.github/dependabot.yml` now skips azurerm's major versions only; minor and patch releases keep coming.
+  Moving to azurerm 5.x is left as a deliberate change of its own. `tests/unit/test_workflows.py` holds the rule.
+
 - **The engine wheel and its source archive now carry the MIT licence text**
   (found in the licensing review of the App repositories, 2026-11-14). A wheel is the
   ready-to-install file that a Python package is shipped as, and the sdist is its source archive; both are attached to
