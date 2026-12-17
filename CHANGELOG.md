@@ -460,6 +460,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`README.md` says the lab edition is live.** The opening still said the lab edition "will appear" on the website
+  "once its first image is published". It has been published and the website shows it, so the sentence now says you can
+  try it at [hybridcloudworks.com/tools/cloud-assessment](https://hybridcloudworks.com/tools/cloud-assessment). One
+  sentence in a document; nothing in the engine, the appliance or the release changed, so nothing reaches the lab
+  edition.
+
 - **Dependabot's weekly Terraform update stops failing.** It tried to move `hashicorp/azurerm` from 4.81.0 to 5.x
   (5.16.0 on 2026-12-16), which `infrastructure/terraform/appliance-azure/main.tf` does not allow (`~> 4.0`, any 4.x),
   so its file updater stopped with "Content didn't change!" and its runs failed since at least 2026-10-14.
