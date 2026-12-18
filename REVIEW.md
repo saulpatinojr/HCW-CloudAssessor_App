@@ -6,7 +6,7 @@ requires a decision, an approval, an access grant, or external input from a name
 Bugs, refactoring, technical debt, tests, and documentation work do not belong here — they
 belong in [TODO.md](TODO.md).
 
-**Open blockers: 6** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25)
+**Open blockers: 4** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25; R-005 and R-006 resolved by owner decision on 2026-12-18)
 
 | ID | Blocker | Required owner | Blocks |
 |----|---------|----------------|--------|
@@ -14,11 +14,11 @@ belong in [TODO.md](TODO.md).
 | R-002 | Read-only access to the Azure assessment target not provisioned | Azure platform owner | Collector development and testing |
 | R-003 | License and visibility — **resolved** (MIT, public) | Repository owner | Nothing (see entry) |
 | R-004 | Third-party integration adoption not approved | Repository owner / Legal | Issues #1, #2, #3 |
-| R-005 | Benchmark framework content usage rights unconfirmed | Legal | Publishing assessment criteria |
-| R-006 | Assessment output data classification undecided | Security / Compliance | Storing and sharing results |
+| R-005 | Benchmark framework content usage rights — **resolved** (working rule: paraphrase and credit, never copy) | Repository owner | Nothing (see entry); no written confirmation from the FinOps Foundation or Microsoft has been obtained |
+| R-006 | Assessment output data classification — **resolved** ("client confidential") | Repository owner | Nothing (see entry); opening the results routes is a separate owner step that has not been taken |
 | R-007 | GitHub Wiki not writable by automation | Repository admin | Wiki documentation migration |
 | R-008 | `qlty check` errors Cloud-side and the log is not readable | Repository admin / qlty account owner | A permanently red check on every pull request |
-| R-009 | Anonymous appliance results versus Entra token validation — **resolved** (option b) | Repository owner, Security | Nothing further from this entry; turning sign-in on is an owner step (see entry) and `CA_PUBLIC_RESULTS` still waits on R-006 |
+| R-009 | Anonymous appliance results versus Entra token validation — **resolved** (option b) | Repository owner, Security | Nothing further from this entry; turning sign-in on is an owner step (see entry); R-006 is decided (2026-12-18), and setting `CA_PUBLIC_RESULTS` to `true` is a separate owner step that has not been taken |
 
 ---
 
@@ -116,8 +116,9 @@ confirmed that the repository stays public. Consequences:
   without a review marker. GitHub detects the file as MIT.
 - **Visibility.** The repository is public (checked with `gh repo view` on 2026-10-25), so anyone may read, clone and
   contribute under the MIT terms. Nothing in this repository describes it as private or unlicensed any more.
-- **What this does not settle.** The "Not production" labels stay until R-005 (rights to the benchmark framework
-  content) and R-006 (how assessment output is classified) are decided; R-003 never covered either. Delivering
+- **What this does not settle.** R-003 never covered R-005 (rights to the benchmark framework content) or R-006 (how
+  assessment output is classified). The owner decided both on 2026-12-18 (see their entries). The "Not production"
+  labels stay all the same: removing them is a separate owner step that has not been taken. Delivering
   assessments to clients is a separate question from the license of this code, and each client engagement keeps its own
   terms for the results it receives.
 - **R-004 unblocked on this point.** License compatibility for a third-party tool is now judged against MIT.
@@ -189,6 +190,27 @@ review covering all three at once.
 
 ## R-005 — Benchmark framework content usage rights are unconfirmed
 
+**Resolved by owner decision (2026-12-18), as a working rule: paraphrase and credit, never copy.** The assessment
+criteria come from two published frameworks (sets of recommended practices): the FinOps Foundation Framework and the
+Microsoft Azure Well-Architected Framework. The owner decided how this project uses that material:
+
+- **The rule.** Each criterion is paraphrased (written in this project's own words) and credited to its source. The
+  frameworks' own text is never copied word for word, in code, in documentation or in a report.
+- **This is how the catalog is already written.** In the criteria catalog
+  (`packages/cloud-assessor-core/catalog/criteria.json`) the `text` field of each criterion is a paraphrase, and each
+  criterion names its source with a reference link and the date the link was read (`retrievedOn`). `NOTICE` carries
+  the credit, the trademark lines and the statement that this project is not affiliated with either organization.
+  Nothing in the catalog had to change for this decision.
+- **What the owner has not done.** The owner has **not** obtained written confirmation from the FinOps Foundation or
+  from Microsoft that this use is permitted. The rule is the owner's own decision on how the project uses the
+  material, not a permission granted by either organization. If either organization later states different terms,
+  this entry is reopened.
+- **What this does not change.** Every criterion's reference link stays marked `[VERIFY]` (`verify: true`) until the
+  owner confirms it; that is a separate check of each link, not part of this decision. The "Not production" labels
+  also stay: removing them is a separate owner step that has not been taken.
+
+The original entry is kept below as the record of the question.
+
 **Problem**
 The assessment benchmarks against the FinOps Foundation Framework and the Azure
 Well-Architected Framework Cost Optimization pillar. It is not established whether the
@@ -223,14 +245,28 @@ the wiki so it can be applied consistently.
 
 ## R-006 — Assessment output data classification is undecided
 
-**Proposed classification (2026-10-10, awaiting confirmation `[REVIEW REQUIRED]`):** "client confidential". Inputs
+**Resolved by owner decision (2026-12-18): assessment inputs and outputs are classified "client confidential".**
+A data classification is a label that says how carefully a kind of data must be handled; "client confidential" means
+the data belongs to the client and is shown only to people the client allows. The owner confirmed the classification
+proposed on 2026-10-10, which is the next paragraph, kept as written. Its handling rules are now the decided rules:
+the data is held in memory only, no fixture (a sample file a test reads) is ever captured from a real environment,
+logs carry counts and codes only, and subscription ids are hashed in the report's `scope.subscriptions` list.
+
+- **What this does not change.** The results routes still answer `403 results_not_public`: `CA_PUBLIC_RESULTS` and
+  Terraform's `var.public_results` both stay `false`. Setting them to `true` is a separate owner step that has not
+  been taken, and it also needs sign-in turned on (R-009). The "Not production" labels stay too, for the same reason:
+  removing them is the owner's own step, not a consequence of this decision.
+
+The proposal the owner confirmed, and the original entry, are kept below as the record of the question.
+
+**Proposed classification (2026-10-10; confirmed by the owner on 2026-12-18):** "client confidential". Inputs
 (the live inventory and cost evidence) and outputs (`report.json`, `findings.csv`, the bundle) carry the client's
 resource ids and spend and are held in memory only, replaced on every refresh and lost on restart; no fixture is ever
 captured from a real environment (samples use subscription `00000000-0000-0000-0000-000000000001` and `hcw-sample-*`
 names, enforced by `tests/security/test_no_secrets.py`); logs carry counts and codes only (`redaction.py`); subscription
 ids appear hashed in `report.json` (`scope.subscriptions`) and unredacted only in the resource ids the report is about.
-Until the owner confirms, the appliance's results routes answer `403 results_not_public` (`CA_PUBLIC_RESULTS=false`,
-Terraform `var.public_results = false`).
+The appliance's results routes answer `403 results_not_public` (`CA_PUBLIC_RESULTS=false`, Terraform
+`var.public_results = false`); the owner's confirmation did not change that (see above).
 
 **Problem**
 Assessment runs will capture cloud resource inventory, configuration, identity posture,
@@ -389,8 +425,9 @@ allows only the root files):
   and the static files also need a token, because "every route except health" was taken literally, so the website pane
   cannot load from the appliance until it signs users in (a follow-up, not built); (2) the default required role
   `Assessment.Read` and scope `access_as_user`; (3) the 60-second clock skew; (4) the JWKS outage answers `401`, not `503`.
-- **Still open: R-006.** Whether to label results "client confidential" is not decided; it still blocks flipping
-  `CA_PUBLIC_RESULTS` to `true`. Not changed by this entry.
+- **R-006 (decided 2026-12-18).** When this entry was resolved, R-006 was still open. The owner has since decided it:
+  results are labelled "client confidential". `CA_PUBLIC_RESULTS` stays `false`; setting it to `true` is a separate
+  owner step that has not been taken. Not changed by this entry.
 - **Owner steps before turning sign-in on** are in the pull request and in `README.md` (Sign-in). Terraform plumbing
   (the `CA_AUTH_*` values, an `azuread_application` with the `Assessment.Read` role and the `access_as_user` scope, and a plan that refuses
   an internet-reachable appliance without sign-in) was added for ticket CA-3; nothing was applied.

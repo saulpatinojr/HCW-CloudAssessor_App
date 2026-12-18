@@ -38,7 +38,7 @@ variable "refresh_minutes" {
 }
 variable "public_results" {
   type        = bool
-  description = "Release gate for the results routes (CA_PUBLIC_RESULTS). Set true only after REVIEW.md R-006 is recorded, and only with auth_enabled = true (the appliance refuses to start otherwise, and so does the plan)."
+  description = "Release gate for the results routes (CA_PUBLIC_RESULTS). REVIEW.md R-006 is decided (2026-12-18), but opening results is a separate owner step that has not been taken: set true only on the owner's word, and only with auth_enabled = true (the appliance refuses to start otherwise, and so does the plan)."
   default     = false
 }
 variable "external_enabled" {

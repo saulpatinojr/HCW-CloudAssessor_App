@@ -35,9 +35,10 @@ edition has not adopted a release yet; what it carries and what changed here are
 Everything still queued is in [TODO.md](TODO.md); every decision that needs a human is in [REVIEW.md](REVIEW.md).
 Limitations and verification results are recorded per change in [CHANGELOG.md](CHANGELOG.md).
 
-> Not production until the owner records R-005 (framework content rights) and R-006 (data classification). The license
-> and visibility are decided (R-003): this repository is public and MIT-licensed. Every criterion's reference link is
-> marked `[VERIFY]` until the owner confirms it.
+> Not production. The owner decided R-005 (framework content: paraphrased and credited, never copied) and R-006
+> (results are "client confidential") on 2026-12-18; removing this label and opening the results routes are separate
+> owner steps that have not been taken. The license and visibility are decided (R-003): this repository is public and
+> MIT-licensed. Every criterion's reference link is marked `[VERIFY]` until the owner confirms it.
 
 ## Overview
 

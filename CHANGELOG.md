@@ -114,6 +114,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Two owner decisions are recorded: how assessment results are classified (R-006) and how framework material is
+  used (R-005). Documents only; nothing the software does has changed.** Both were open items in `REVIEW.md`, the file
+  that lists decisions only a person can make. The owner decided both on 2026-12-18.
+  - **R-006, data classification (the label that says how carefully a kind of data must be handled).** Assessment
+    inputs and outputs are "client confidential". The owner confirmed the proposal of 2026-10-10: the data is held in
+    memory only, no test sample is ever captured from a real environment, logs carry counts and codes only, and
+    subscription ids are hashed in the report.
+  - **R-005, framework content.** Criteria taken from the FinOps Foundation Framework and the Azure Well-Architected
+    Framework are paraphrased (written in this project's own words) and credited to their source, never copied word
+    for word. The catalog was already written this way, so no criterion changed. The owner has not obtained written
+    confirmation from the FinOps Foundation or Microsoft; the rule is the owner's own decision on how the project uses
+    the material.
+  - **What did not change.** The "Not production" labels stay, and the results routes still answer
+    `403 results_not_public` (`CA_PUBLIC_RESULTS` and Terraform's `var.public_results` keep their `false` default).
+    Removing the label and opening results are separate owner steps that have not been taken. Sentences that said the
+    label or the gate "waits on R-005 or R-006" now say that instead.
+  - **Files.** `REVIEW.md` (both entries marked resolved, history kept; open blockers 6 to 4), `README.md`,
+    `CLAUDE.md`, `TODO.md`, `REFACTOR_APP.md`, `NOTICE` (the `[REVIEW REQUIRED]` marker on the attribution is replaced
+    by the rule), the comment in `.env.example` and the description of `public_results` in
+    `infrastructure/terraform/appliance-azure/variables.tf` (description text only; type and default untouched).
+  - **Reaches the lab edition?** No. No file under `packages/cloud-assessor-core` changed, so the engine wheel is
+    the same and `docs/whats-new-upstream.md` in the lab edition needs no entry. Three lines inside the engine package
+    still mention R-005 (a note in `catalog/criteria.json` that says the attribution wording awaits owner review, and
+    two descriptions that name R-005 as the reason `text` is replaceable); they were left alone on purpose, because
+    changing them changes the wheel, and are for the next engine change.
+
 - **The image base moves to `python:3.15.3-slim-trixie`, the same digest as the website and the AddOn** (2026-12-16).
   The HCW Python floor rose to 3.15.3 (HCW-HybridCloudWorks#2168), and the website's lab image and the AddOn already
   run `python:3.15.3-slim-trixie@sha256:b70a7fb3…43e41d`; this repository was still on 3.15.2. Every `FROM` in

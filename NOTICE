@@ -4,7 +4,8 @@ Copyright (c) 2026 Hybrid Cloud Works. Licensed under MIT (see LICENSE).
 License (REVIEW.md R-003, decided by the owner, recorded 2026-10-25): MIT, and the repository is public. The lab edition
 (HCW-CloudAssessor_AddOn) uses the same license.
 
-[REVIEW REQUIRED] Attribution (REVIEW.md R-005): the criteria in packages/cloud-assessor-core/catalog/criteria.json are
+Attribution (REVIEW.md R-005, the owner's working rule of 2026-12-18: paraphrase and credit, never copy; no written
+confirmation from the FinOps Foundation or Microsoft has been obtained): the criteria in packages/cloud-assessor-core/catalog/criteria.json are
 paraphrased from the FinOps Foundation Framework (https://www.finops.org/framework/) and the Microsoft Azure
 Well-Architected Framework and Azure product documentation (https://learn.microsoft.com/), each with a reference link
 and a retrieval date. No framework text is reproduced; `text` is the single replaceable field per criterion. This
