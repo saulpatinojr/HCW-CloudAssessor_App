@@ -250,7 +250,7 @@ infrastructure inventory. Security controls should land before the first collect
 - **Description:** Assessment output will contain resource identifiers, subscription and
   tenant identifiers, network configuration, and cost data. Nothing currently prevents that
   material from being written into the repository, into CI logs, or into a shared report.
-- **Dependencies:** R-006 (output data classification undecided), T-001
+- **Dependencies:** R-006 (output data classification; decided 2026-12-18: "client confidential"), T-001
 - **Recommended Action:** Implement a redaction layer applied to all output paths, honoring
   the classification decided in R-006. Add a CI check that fails if files matching the
   assessment output pattern are committed.
@@ -262,7 +262,7 @@ infrastructure inventory. Security controls should land before the first collect
 ---
 
 ## Phase 3 — Stability Improvements
-- **Done (2026-10-10):** The core's `redaction.py` (adopted) is the only log writer (`assert_no_visitor_data`, `scrub`); the SDK loggers are silenced; `.gitignore` and `tests/security/test_no_secrets.py` refuse `assessment-output/` and `*.report.json`; subscription ids in `report.json` are hashed in `scope.subscriptions`. R-006 classification is still proposed, not confirmed.
+- **Done (2026-10-10):** The core's `redaction.py` (adopted) is the only log writer (`assert_no_visitor_data`, `scrub`); the SDK loggers are silenced; `.gitignore` and `tests/security/test_no_secrets.py` refuse `assessment-output/` and `*.report.json`; subscription ids in `report.json` are hashed in `scope.subscriptions`. The R-006 classification, proposed when this was done, was confirmed by the owner on 2026-12-18 ("client confidential").
 
 ### T-013 — Add linting and formatting configuration
 
@@ -288,8 +288,8 @@ infrastructure inventory. Security controls should land before the first collect
   test that exercises the entry point. Wire it into CI. Establish the fixture strategy for
   recorded cloud API responses at the same time.
 - **Status:** Done
-- **Notes for Future Engineers:** The fixture strategy depends on R-006 — until the data
-  classification decision lands, do not commit fixtures captured from a real environment.
+- **Notes for Future Engineers:** The fixture strategy follows R-006, decided on 2026-12-18
+  ("client confidential"): never commit fixtures captured from a real environment.
   Use synthetic fixtures, and scrub subscription, tenant, and resource group identifiers.
 - **Done (2026-10-10):** pytest with the 85 percent coverage gate; 187 tests across unit, security and packaging plus the adopted engine suite; fixtures are the AddOn's fictional `samples/` only (subscription `00000000-0000-0000-0000-000000000001`).
 
@@ -428,14 +428,15 @@ first — their outcome shapes the collector design.
 - **Description:** The assessment benchmarks against the FinOps Foundation Framework, the
   Azure Well-Architected Cost Optimization pillar, and Zero Trust principles, but no
   machine-readable catalog of criteria exists.
-- **Dependencies:** R-005 (framework content usage rights unconfirmed), T-001
+- **Dependencies:** R-005 (framework content usage rights; decided 2026-12-18 as a working rule: paraphrase and credit, never copy), T-001
 - **Recommended Action:** Define a criteria schema (identifier, source framework, pillar,
   severity, applicable Azure resource types, evaluation logic reference, remediation
   guidance) and populate it. Keep the catalog declarative and separate from collector code.
 - **Status:** Done
 - **Notes for Future Engineers:** R-005 governs whether criteria text can be reproduced
-  verbatim. Design the schema so criteria text is a single replaceable field — that way a
-  paraphrase-only outcome is a data change, not a code change.
+  verbatim. It is decided (2026-12-18): it cannot; criteria are paraphrased and credited.
+  Keep criteria text a single replaceable field, so a later change of wording is a data
+  change, not a code change.
 - **Done (2026-10-10):** Adopted verbatim from the AddOn (`packages/cloud-assessor-core/catalog`), then catalog 1.1.0: `CA-FIN-002`, `CA-FIN-003` and `CA-FIN-007` gain a `cost-evidence` check. `text` is the single replaceable field; every `learnUrl` stays `[VERIFY]` (R-005).
 
 ### T-024 — Implement the assessment data model
@@ -588,7 +589,7 @@ Proposed by `REFACTOR_APP.md` (sections 13 and 18) at execution on 2026-10-10.
   decision, behind the `CA_PUBLIC_RESULTS` release gate (`403 results_not_public` until the owner flips it). Bearer
   validation on `POST /api/refresh` and the four `/api/assessments/current*` routes would let results stay private
   to the client's tenant without the gate.
-- **Dependencies:** R-009 (resolved, option b), R-006 (still open; it gates `CA_PUBLIC_RESULTS`, not this item)
+- **Dependencies:** R-009 (resolved, option b), R-006 (decided 2026-12-18; `CA_PUBLIC_RESULTS` stays `false` until the owner opens results as a separate step)
 - **Recommended Action:** If R-009 lands on token validation: validate Entra ID access tokens (issuer, audience,
   signature from the tenant's JWKS) in a FastAPI dependency applied to the five routes; register the audience with a
   Terraform `azuread_application`; keep `CA_PUBLIC_RESULTS` as the switch between the two postures. Never a client

@@ -347,7 +347,7 @@ def create_app(settings: Settings) -> FastAPI:
 - **Required behavior:** `README.md` documentation table gains the `REFACTOR_APP.md` row and the quick start becomes the commands of section 20; `CHANGELOG.md` `[Unreleased]` records each change set as it lands and the T-006/T-008 settings changes; `TODO.md` statuses move per section 18; `REVIEW.md` records R-001 resolved by owner decision and R-006's proposed classification; `.gitignore` gains `*.pem`, `*.pfx`, `*.publishsettings`, `.azure/`, `assessment-output/`, `.terraform/`, `*.tfstate*`, `*.tfvars` (keep `terraform.tfvars.example`); `.qlty/qlty.toml` enables `ruff` and `bandit` beside `trufflehog`; `LICENSE` is MIT to match the AddOn `[REVIEW REQUIRED]` (R-003); `NOTICE` carries the FinOps Foundation and Microsoft attribution with "not affiliated" `[REVIEW REQUIRED]` (R-005).
 - **Tests:** `scripts/check-docs-governance.py` in CI: markdown allowed at the root only for the five named files plus `.github/` platform templates.
 - **Acceptance criteria:** governance check green; `README.md` quick start runs as written.
-- **Priority:** P1. **Dependencies:** R-003 (decided 2026-10-25: MIT, public), R-005 for the license and notice text. **Rollback:** git revert.
+- **Priority:** P1. **Dependencies:** R-003 (decided 2026-10-25: MIT, public), R-005 (decided 2026-12-18: paraphrase and credit, never copy) for the license and notice text. **Rollback:** git revert.
 
 ### 7.15 `scripts/`
 
@@ -400,7 +400,7 @@ All values are environment variables; none is a secret except `TURNSTILE_SECRET`
 | `AZURE_CLIENT_ID` | appliance | none | Client id of the user-assigned managed identity; Terraform sets it |
 | `CA_REFRESH_MINUTES` | appliance | `60` | Timer interval for collection |
 | `CA_COST_ENABLED` | appliance | `1` | `0` disables the cost collector; cost criteria stay `unknown` |
-| `CA_PUBLIC_RESULTS` | appliance | `false` | Release gate. While not `true`, `/api/assessments/current` and its `report.md`, `report.json` and `bundle.zip` routes answer `403 results_not_public` and `/api/health` reports `publicResults:false`; collection still runs. The owner sets `true` (in the Container App env, through Terraform `var.public_results`) only after R-006 and an access decision are recorded in `REVIEW.md`; anonymous live results remain the target state once approved |
+| `CA_PUBLIC_RESULTS` | appliance | `false` | Release gate. While not `true`, `/api/assessments/current` and its `report.md`, `report.json` and `bundle.zip` routes answer `403 results_not_public` and `/api/health` reports `publicResults:false`; collection still runs. The owner sets `true` (in the Container App env, through Terraform `var.public_results`) only as a separate owner step, which has not been taken; R-006 (decided 2026-12-18) and the access decision (R-009, decided 2026-10-24) are both recorded in `REVIEW.md`, and that alone does not open results |
 | `CA_FRAME_ANCESTORS` | both | `'none'` | CSP `frame-ancestors`; `X-Frame-Options: DENY` only when `'none'` |
 | `CA_SITE_ORIGINS` | both | empty | Space-separated origins the pane posts `hcw-addon` messages to; published in `/api/health.siteOrigins` |
 | `CA_ALLOWED_ORIGINS` | both | empty | Exact-origin CORS list |
@@ -444,7 +444,7 @@ Root `infrastructure/terraform/appliance-azure/`, copied from `/home/user/HCW-Az
 | `azurerm_consumption_budget_resource_group.app` | `budget-hcwca-prod-cus-01` | `amount = var.monthly_budget`, `time_grain = "Monthly"`, notifications at 80 and 100 percent `Actual`, `dynamic "notification"` only when `var.alert_emails` is non-empty |
 | `azurerm_container_app_custom_domain.app` | optional | created only when `var.custom_domain != ""`; managed certificate `[VERIFY]` provider support at authoring |
 
-Variables: `prefix`, `environment`, `location`, `location_short`, `image_ref` (digest form `docker.io/hybridcloudworks/hcw-cloud-assessor-appliance@sha256:...`, no default, so a plan never pulls a floating tag), `scope_ids` (list, no default), `refresh_minutes` (default `60`), `public_results` (bool, default `false`; the owner sets `true` only after R-006 and the access decision are recorded), `monthly_budget` (default `50`), `alert_emails` (list, default `[]`), `custom_domain` (default `""`), `tags`. Outputs: `app_fqdn`, `identity_client_id`, `identity_principal_id`, `resource_group_name`.
+Variables: `prefix`, `environment`, `location`, `location_short`, `image_ref` (digest form `docker.io/hybridcloudworks/hcw-cloud-assessor-appliance@sha256:...`, no default, so a plan never pulls a floating tag), `scope_ids` (list, no default), `refresh_minutes` (default `60`), `public_results` (bool, default `false`; the owner sets `true` only as a separate step, not yet taken; R-006 and the access decision are both recorded), `monthly_budget` (default `50`), `alert_emails` (list, default `[]`), `custom_domain` (default `""`), `tags`. Outputs: `app_fqdn`, `identity_client_id`, `identity_principal_id`, `resource_group_name`.
 
 Scale-to-zero note (owner option, not the default): setting `min_replicas = 0` saves the idle cost but drops the in-memory snapshot; the first visitor after idle waits for a cold collection (10 to 30 s, longer with cost) `[VERIFY cost]`.
 
@@ -462,7 +462,7 @@ Image publishing: this repository publishes one image. `publish-images.yml` buil
 | No upload route | `POST /api/assessments` answers `405 edition_readonly`; no multipart or body parsing path exists in the appliance | `test_api.py`, boundary test |
 | Appliance boundary | `tests/security/test_appliance_boundary.py` (7.12); image-level: the `lab` boundary-proof target runs its `CMD` assertion and `import azure` fails in it, while `import azure.identity` succeeds in the appliance | CI image job |
 | Container hardening | Image (both targets): digest-pinned base, `pip` removed, `USER 10001:10001`, no volumes, `/tmp` the only path the process writes. Lab host (the AddOn's lab image, run by the website's `addons` Ansible role): read-only root, `tmpfs /tmp`, `cap_drop ALL`, `no-new-privileges`, 512m / 256 pids. Container Apps (this appliance): the platform runs the container as the image's non-root user and exposes no security context for a read-only root, capability drops or `no-new-privileges` `[VERIFY]`; the controls it does provide are configured in section 12: HTTP liveness and readiness probes on `/api/health` (the Dockerfile `HEALTHCHECK` is ignored there and kept for local `docker run`), platform-terminated TLS, `min_replicas = max_replicas = 1`, no volumes, no secrets | Dockerfile; `terraform plan` shows the probes, the identity and no volume; the Ansible role for the lab image |
-| Results exposure gate | Anonymous live results for the scope are the owner's target state, but the report carries the client's resource ids, so exposure is gated: `CA_PUBLIC_RESULTS` defaults to `false`, the four results routes answer `403 results_not_public` and health reports `publicResults:false` until the owner flips it after R-006 and an access decision are recorded; Terraform defaults `var.public_results = false`; `CA_FRAME_ANCESTORS` default `'none'` so nobody else frames the pane | `test_api.py` gate tests; `terraform plan` shows `CA_PUBLIC_RESULTS = "false"` |
+| Results exposure gate | Anonymous live results for the scope are the owner's target state, but the report carries the client's resource ids, so exposure is gated: `CA_PUBLIC_RESULTS` defaults to `false`, the four results routes answer `403 results_not_public` and health reports `publicResults:false` until the owner flips it, a separate step not yet taken (R-006 and the access decision are both recorded); Terraform defaults `var.public_results = false`; `CA_FRAME_ANCESTORS` default `'none'` so nobody else frames the pane | `test_api.py` gate tests; `terraform plan` shows `CA_PUBLIC_RESULTS = "false"` |
 | Entra token validation | **Deferred.** The appliance has no authenticated route in v1; adding bearer validation on `/api/refresh` and the report routes is a follow-up this plan proposes as a new `TODO.md` item (T-032) and a new `REVIEW.md` entry (whether results stay anonymous). Neither exists yet; both are added to those files when the plan is executed (7.14) | This section |
 | Supply chain | SHA-pinned actions, hash-pinned installs, digest-pinned base image, Trivy before push, provenance attestation, dependency review | CI |
 
@@ -564,8 +564,8 @@ Disposition legend: **Instruction** (a section of this file), **Owner decision**
 | R-002 | Azure access | Stays blocked; needed only for live validation (section 15 step 11), not for engineering | P1 |
 | R-003 | License | Resolved 2026-10-25: MIT, and the repository is public | Resolved |
 | R-004 | Third-party integrations | Stays blocked; spikes deferred, nothing in v1 depends on them | P3 |
-| R-005 | Framework content rights | Stays blocked, mitigated: paraphrased criteria, single `text` field, attribution in `NOTICE`; written confirmation before any public release `[REVIEW REQUIRED]` | P0 |
-| R-006 | Data classification | Proposed "client confidential": in memory only, no fixtures from real environments, redaction on logs; owner confirmation `[REVIEW REQUIRED]` | P1 |
+| R-005 | Framework content rights | Resolved 2026-12-18 as the owner's working rule: criteria are paraphrased and credited, never copied (single `text` field, attribution in `NOTICE`); no written confirmation from the FinOps Foundation or Microsoft has been obtained | Resolved |
+| R-006 | Data classification | Resolved 2026-12-18: "client confidential" (in memory only, no fixtures from real environments, redaction on logs); the results gate stays closed until the owner opens it as a separate step | Resolved |
 | R-007 | Wiki not writable | Stays blocked; governance workaround in the header block | P1 |
 | R-008 | `qlty check` red | Stays blocked; never a required check until read | P1 |
 
@@ -686,13 +686,13 @@ Items needing a named human before the step that depends on them:
 | Item | Flag | Owner | Blocks |
 |---|---|---|---|
 | License: MIT to match the AddOn, and a public repository | Decided 2026-10-25 (R-003) | Repository owner | Nothing |
-| Framework content usage rights: paraphrased, attributed criteria in code and reports | `[REVIEW REQUIRED]` (R-005) | Legal | Public release of the catalog |
-| Data classification of inputs and outputs ("client confidential" proposed) | `[REVIEW REQUIRED]` (R-006) | Security and compliance | Fixture policy, artifact retention, and flipping `CA_PUBLIC_RESULTS` to `true` |
+| Framework content usage rights: paraphrased, attributed criteria in code and reports | Decided 2026-12-18 (R-005), as the owner's working rule; no written confirmation from the FinOps Foundation or Microsoft | Repository owner | Nothing |
+| Data classification of inputs and outputs: "client confidential" | Decided 2026-12-18 (R-006) | Repository owner | Nothing; flipping `CA_PUBLIC_RESULTS` to `true` is a separate owner step, not yet taken |
 | Microsoft Graph permissions for identity-posture criteria | `[REVIEW REQUIRED]` | Azure platform owner | T-027 identity half, proposed T-033 |
 | PyPI package name `cloud-assessor-core` and trusted publishing bootstrap | `[REVIEW REQUIRED]` | Repository owner | `publish-core.yml` PyPI step; git-tag pins work without it |
 | Container Apps region (`centralus` assumed) and the `hcwca` prefix | `[REVIEW REQUIRED]` | Owner | Section 12 names |
 | Docker Hub OIDC connection and repository variables for this repository | Owner step | Owner | Section 15 step 8 |
-| Anonymous appliance results versus Entra token validation (proposed T-032) | Owner decision | Owner | The target state is anonymous live results per the 2026-10-09 decision; `CA_PUBLIC_RESULTS` stays `false` until R-006 and an access decision are recorded |
+| Anonymous appliance results versus Entra token validation (proposed T-032) | Owner decision | Owner | The target state is anonymous live results per the 2026-10-09 decision; R-006 and the access decision (R-009) are both recorded, and `CA_PUBLIC_RESULTS` stays `false` until the owner opens results as a separate step |
 | Exact dependency pins, action SHAs beyond the harvested set, Terraform provider versions, `learnUrl` and `retrievedOn` values, budget and anomaly API field names, custom-domain provider support | `[VERIFY]` | Implementing engineer | Each marked line |
 
 Assumptions:
