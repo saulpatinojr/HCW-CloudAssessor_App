@@ -533,6 +533,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   today, because neither image has the `sqlite3` program, `dpkg-source` or such a locale. The `image` job in `ci.yml`
   (every pull request) and the checks before the scan in `publish-images.yml` (dry run and release) now stop the build,
   for both the lab and the appliance target, if any of those appears; the check also fails if `locale -a` cannot run.
+  The check of the locale settings (`LANG`, `LC_ALL`, `LC_CTYPE`) looks for CP1258 too; it first matched only `yi_US`
+  and CP1255, although the list of installed locales was already checked for all three.
   `tests/unit/test_workflows.py` fails if any of the checks is removed. The same checks already run in Cloud Crawler's
   App. Nothing in the engine changes, so the lab edition is not affected.
 - **The image scan now keeps an accepted-risk register, so unfixed findings are shown instead of hidden.** Until now
@@ -544,14 +546,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     accepted.
   - **A register pass runs after it.** A second run of the same pinned Trivy action includes unfixed findings and
     leaves out the ones the new `.trivyignore.yaml` file accepts. Every HIGH or CRITICAL finding left over shows as a
-    warning and in a table on the run's summary page. This pass never fails the run; it asks the owner to decide.
+    warning and in a table on the run's summary page. This pass does not fail the run on findings; it asks the owner
+    to decide. It scans with exactly the vulnerability database the gate just used (no cache restore and no second
+    download), so a network or rate-limit failure cannot stop a release the gate allowed. It is advisory: if it breaks
+    anyway, the run carries on and the report step after it, which always runs, shows one warning saying the register
+    could not be read, instead of staying silent or reading as "everything accepted".
   - **`.trivyignore.yaml`** (at the repository root, the same model as Cloud Crawler's App) lists the 14 base-image
     findings with a reason written for this image (what the flaw needs, and why this appliance does not give it), the
-    owner and an expiry date of 2027-01-23. When an entry expires, Trivy shows its finding again.
+    owner and an expiry date of 2027-01-23. When an entry expires, Trivy shows its finding again. The util-linux
+    entries say plainly that `mount` and `umount` are set-user-ID root in the image (checked in the base image's
+    layers) and rest on util-linux's own rule that an ordinary user can mount only what an `/etc/fstab` line allows;
+    this image's `/etc/fstab` has no entries.
   - **`tests/unit/test_image_scan.py`** fails if an entry is missing a field, has a reason shorter than 12 words, an
     owner that is not a GitHub user name, a date that is not `YYYY-MM-DD`, a date in the past or more than 180 days
     ahead, or the same id twice; and if the gate changes, or the register pass stops reading the file, starts hiding
-    unfixed findings or comes before the gate.
+    unfixed findings, comes before the gate, restores a cache or downloads a database, or loses its warning for a
+    broken report; and if a `TRIVY_` setting, a `trivy.yaml` or a plain `.trivyignore` appears that would reach the
+    gate as well.
 
   Nothing in the engine, the catalog or the wheel changes, so nothing reaches the lab edition and its
   `docs/whats-new-upstream.md` needs no entry.

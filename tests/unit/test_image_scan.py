@@ -4,8 +4,9 @@ Two things are checked here. The accepted-risk file `.trivyignore.yaml` must giv
 owner and an expiry date, and must not hold an entry past its expiry (a stale decision turns this test red on every
 pull request until someone reads the entry again). And `publish-images.yml` must keep its gate exactly as it was
 (fixable HIGH/CRITICAL findings fail the run, and the gate never reads the register, so the register cannot hide a
-finding that has a fix), followed by a register pass that reads the file, includes unfixed findings and never fails.
-These are static checks of the files; they do not prove how Trivy or GitHub behave."""
+finding that has a fix), followed by a register pass that reads the file, includes unfixed findings, scans with the
+gate's database without a cache restore or a download, and does not fail the run (a broken register pass shows as a
+warning). These are static checks of the files; they do not prove how Trivy or GitHub behave."""
 
 from __future__ import annotations
 
@@ -30,8 +31,9 @@ OWNER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 def parse_register(text: str) -> list[dict[str, str]]:
     """Read the register: a `vulnerabilities:` list of flat entries; scalars are plain, quoted or `>-` folded blocks.
 
-    The format is deliberately narrow (the repository has no YAML library and the tests use none). A line that does not
-    fit is an error, so the file cannot drift into a shape this test does not understand."""
+    The format is deliberately narrower than YAML: PyYAML (a dev dependency) would read the file, but it would also
+    accept shapes Trivy and this check do not expect. A line that does not fit is an error, so the file cannot drift
+    into a shape this test does not understand."""
     entries: list[dict[str, str]] = []
     key = ""
     block = False
@@ -210,9 +212,10 @@ def test_the_gate_is_unchanged_fixable_high_and_critical_fail_and_it_never_reads
         "ignore-unfixed": True,
     }, "the gate is exactly as it was; feeding it the register could hide a finding that has a fix"
     assert "continue-on-error" not in gate and "if" not in gate
+    assert "env" not in gate, "the gate downloads and uses the current vulnerability database"
 
 
-def test_the_register_pass_runs_after_the_gate_with_the_file_and_never_fails():
+def test_the_register_pass_runs_after_the_gate_with_the_gates_database_and_does_not_fail_the_run():
     (gate_at, gate), (register_at, register) = _trivy_steps()
     assert register_at > gate_at
     assert register["uses"] == gate["uses"], "the same pinned Trivy action as the gate"
@@ -222,17 +225,42 @@ def test_the_register_pass_runs_after_the_gate_with_the_file_and_never_fails():
     assert options["severity"] == "HIGH,CRITICAL"
     assert options["exit-code"] == "0"
     assert options["skip-setup-trivy"] is True, "reuse the Trivy binary the gate installed"
+    assert options["cache"] == "false", "no cache restore: an older cached database could replace the gate's"
+    assert register["env"] == {"TRIVY_SKIP_DB_UPDATE": "true", "TRIVY_SKIP_JAVA_DB_UPDATE": "true"}, (
+        "no download: scan with exactly the database the gate used, and no network failure can stop the release"
+    )
+    assert register["continue-on-error"] is True, "advisory: a broken register pass must not block a release"
     assert "if" not in register, "it runs only when the gate passed (the default)"
+    for _, step in _trivy_steps():
+        assert "cache-dir" not in step["with"], "both Trivy steps use the same database folder"
     steps = _steps()
     report = steps[register_at + 1]
+    assert report["if"] == "always()", "the report step runs even when the register pass broke"
+    assert "continue-on-error" not in report
     assert options["output"].split("/")[-1] in report["env"]["REPORT"]
-    assert "::warning" in report["run"] and "GITHUB_STEP_SUMMARY" in report["run"]
-    assert "exit 1" not in report["run"] and "::error" not in report["run"]
+    run = report["run"]
+    assert "::warning" in run and "GITHUB_STEP_SUMMARY" in run
+    assert "exit 1" not in run and "::error" not in run
+    assert '.SchemaVersion == 2 and (.Results | type == "array")' in run, "an unreadable report is not a pass"
+    assert run.index("SchemaVersion") < run.index("rows="), "the report is checked before it is read"
     push = next(i for i, s in enumerate(steps) if isinstance(s.get("with"), dict) and s["with"].get("push") is True)
     assert register_at < push, "the register pass runs before anything is pushed"
 
 
 def test_the_scan_cannot_be_made_to_pass_by_ignoring_its_result():
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "continue-on-error" not in text
+    register_at = _trivy_steps()[1][0]
+    allowed = [i for i, s in enumerate(_steps()) if "continue-on-error" in s]
+    assert allowed == [register_at], "only the advisory register pass may continue on error"
+    assert text.count("continue-on-error:") == 1, "no continue-on-error outside the steps (job level included)"
     assert "pull_request_target" not in text
+
+
+def test_nothing_outside_the_two_steps_changes_how_trivy_runs():
+    """A TRIVY_ setting at workflow or job level, a trivy.yaml, or a plain .trivyignore at the root would reach the
+    gate as well, where it could hide a finding that has a fix."""
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    for scope in [doc.get("env") or {}, *((job.get("env") or {}) for job in doc["jobs"].values())]:
+        assert not [key for key in scope if str(key).upper().startswith("TRIVY_")], scope
+    for name in ("trivy.yaml", "trivy.yml", ".trivyignore"):
+        assert not (ROOT / name).exists(), f"{name} at the root would be read by the gate too"
