@@ -524,6 +524,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default set has no oauthlib). A new test, `test_check_lockfiles_fails_when_one_export_lags_uv_lock`, now proves
   `scripts/check-lockfiles.sh` fails and names the file when either export lags `uv.lock`; the older test only broke the
   default export. Nothing in the engine changes, so the lab edition is not affected.
+- **Both images are now checked for what would make three unfixed base-image findings reachable.** The base image
+  (`python:3.15.3-slim-trixie`, Debian 13) carries three HIGH findings that Debian has decided not to fix in Debian 13:
+  CVE-2026-119586 in `libsqlite3-0` (the flaw is in the `sqlite3` command-line program), CVE-2026-91094 in `dpkg` (the
+  flaw is in `dpkg-source`, which comes with `dpkg-dev`) and CVE-2026-146838 in glibc (it needs a Yiddish `yi_US`
+  locale, or another one using the CP1255 or CP1258 character set). The image scan in `publish-images.yml` reports only
+  findings that have a fix ("fixed only"), so these three never show there. None of them can be reached in our images
+  today, because neither image has the `sqlite3` program, `dpkg-source` or such a locale. The `image` job in `ci.yml`
+  (every pull request) and the checks before the scan in `publish-images.yml` (dry run and release) now stop the build,
+  for both the lab and the appliance target, if any of those appears; the check also fails if `locale -a` cannot run.
+  `tests/unit/test_workflows.py` fails if any of the checks is removed. The same checks already run in Cloud Crawler's
+  App. Nothing in the engine changes, so the lab edition is not affected.
 
 ## [0.3.2] - 2026-11-04
 

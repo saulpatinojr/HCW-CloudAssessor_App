@@ -59,6 +59,17 @@ jobs:
           test "$(docker run --rm "${IMAGE}:scan" id -u)" = "10001"
           if docker run --rm -e AZURE_CLIENT_SECRET=x -e CA_SCOPES=/subscriptions/00000000-0000-0000-0000-000000000001 "${IMAGE}:scan"; then echo "::error::started with a client secret"; exit 1; fi
           if docker run --rm "${IMAGE}:scan"; then echo "::error::started without CA_SCOPES"; exit 1; fi
+          # The scan below shows fixed findings only, so three base-image findings Debian 13 will never fix stay hidden.
+          # These checks stop the build if anything that would make one of them reachable appears.
+          # CVE-2026-119586 (libsqlite3-0) is only reachable through the sqlite3 command-line program.
+          if docker run --rm hcw-cloud-assessor-lab:scan sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the lab target (CVE-2026-119586)"; exit 1; fi
+          if docker run --rm "${IMAGE}:scan" sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the appliance image (CVE-2026-119586)"; exit 1; fi
+          # CVE-2026-91094 (dpkg) is only reachable through dpkg-source, which comes with dpkg-dev.
+          if docker run --rm hcw-cloud-assessor-lab:scan sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the lab target (CVE-2026-91094)"; exit 1; fi
+          if docker run --rm "${IMAGE}:scan" sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the appliance image (CVE-2026-91094)"; exit 1; fi
+          # CVE-2026-146838 (glibc) needs a yi_US, CP1255 or CP1258 locale; this also fails if locale -a cannot run.
+          if docker run --rm hcw-cloud-assessor-lab:scan sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
+          if docker run --rm "${IMAGE}:scan" sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
       - name: Scan the appliance image before publishing (HIGH/CRITICAL, fixed only)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: "${{ env.IMAGE }}:scan", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true }
