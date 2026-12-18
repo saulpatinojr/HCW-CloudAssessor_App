@@ -535,6 +535,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for both the lab and the appliance target, if any of those appears; the check also fails if `locale -a` cannot run.
   `tests/unit/test_workflows.py` fails if any of the checks is removed. The same checks already run in Cloud Crawler's
   App. Nothing in the engine changes, so the lab edition is not affected.
+- **The image scan now keeps an accepted-risk register, so unfixed findings are shown instead of hidden.** Until now
+  the scan in `publish-images.yml` only looked at findings that have a fix, so the 14 HIGH findings in the Debian base
+  image that Debian has not fixed never appeared anywhere. The scan now runs twice, on the appliance image only (the
+  lab boundary-proof target is never scanned or pushed):
+  - **The gate is unchanged.** A HIGH or CRITICAL finding that has a fix still fails the run and stops the release. It
+    does not read the new file, so nothing written there can hide a finding that has a fix; those are fixed, not
+    accepted.
+  - **A register pass runs after it.** A second run of the same pinned Trivy action includes unfixed findings and
+    leaves out the ones the new `.trivyignore.yaml` file accepts. Every HIGH or CRITICAL finding left over shows as a
+    warning and in a table on the run's summary page. This pass never fails the run; it asks the owner to decide.
+  - **`.trivyignore.yaml`** (at the repository root, the same model as Cloud Crawler's App) lists the 14 base-image
+    findings with a reason written for this image (what the flaw needs, and why this appliance does not give it), the
+    owner and an expiry date of 2027-01-23. When an entry expires, Trivy shows its finding again.
+  - **`tests/unit/test_image_scan.py`** fails if an entry is missing a field, has a reason shorter than 12 words, an
+    owner that is not a GitHub user name, a date that is not `YYYY-MM-DD`, a date in the past or more than 180 days
+    ahead, or the same id twice; and if the gate changes, or the register pass stops reading the file, starts hiding
+    unfixed findings or comes before the gate.
+
+  Nothing in the engine, the catalog or the wheel changes, so nothing reaches the lab edition and its
+  `docs/whats-new-upstream.md` needs no entry.
 
 ## [0.3.2] - 2026-11-04
 
