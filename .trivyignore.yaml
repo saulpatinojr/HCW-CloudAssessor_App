@@ -1,0 +1,202 @@
+# Accepted risk for the appliance image scan. Trivy reads this file (`trivyignores:`) in the register pass of
+# .github/workflows/publish-images.yml, the second Trivy run after the gate. The model is copied from
+# saulpatinojr/HCW-CloudCrawler_App, which keeps the same file for its own appliance image.
+#
+# What the two passes do:
+#   1. The gate (unchanged): HIGH and CRITICAL findings that have a fix available fail the run. The gate does NOT read
+#      this file, so nothing listed here can hide a finding that has a fix. A finding with a fix is fixed, never accepted.
+#   2. The register pass: every HIGH and CRITICAL finding, fixed or not, that this file does not accept is shown as a
+#      warning and in a table in the run summary. It does not fail the run on findings; it asks the owner to decide.
+#      If the pass itself breaks (the scanner cannot run, or its report is missing), that shows as a warning too.
+# Only the appliance target (docker.io/hybridcloudworks/img-ca-appliance-app) is scanned; the lab boundary-proof
+# target is built and run as a check but never scanned and never pushed.
+#
+# What an entry is: a vulnerability in the Debian base image that the owner has looked at and chosen to live with for
+# now. Every entry needs all four of these, and tests/unit/test_image_scan.py fails when one is missing:
+#   id          the vulnerability id (CVE-... or GHSA-...)
+#   statement   the reason: why it does not put this appliance at risk, written so a stranger can check it
+#   owner       the GitHub user who answers for the decision
+#   expired_at  the date the decision stops holding (YYYY-MM-DD, at most 180 days ahead); Trivy stops hiding the
+#               finding on that date, and the same test fails on every pull request until someone re-reads the entry
+#
+# How to renew or remove an entry: run the publish-images workflow by hand (a dry run; it never pushes from a branch)
+# and read the register pass. If a fixed package exists now, the gate fails and the base image is updated; then delete
+# the entry. If not, check that the statement is still true, move expired_at forward (never more than 180 days) and
+# say so in the pull request. Do not add an entry only to make a warning go away: the reason must be one you could
+# defend to a reviewer.
+#
+# Evidence behind the statements, gathered on 2026-12-18:
+#   - Trivy 0.69.3 scan of the published v0.3.2 image and of the base image on main,
+#     python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d (Debian 13.8).
+#     Both carry the 14 ids below with no fixed version (CVE-2026-9538 is "fix_deferred").
+#   - The base image's file system, unpacked and read file by file: no sqlite3 program, no dpkg-source, no getfacl or
+#     setfacl, no systemd-homed or homectl, no Perl Archive::Tar module, only the C.utf8 compiled locale, and an
+#     /etc/fstab with one comment line and no entries. infocmp, nsenter, mount and lslogins are present. libacl is
+#     linked only by cp, mv, install, sed, tar, useradd and usermod; libsqlite3 only by liblastlog2 (used by lslogins)
+#     and by Python's own _sqlite3 module.
+#   - The set-user-ID and set-group-ID files of the base image, read from its linux/amd64 layers with `tar -tvzf` on
+#     2026-12-18 (nothing unpacked or run): set-user-ID root (mode 4755) usr/bin/chfn, chsh, gpasswd, mount, newgrp,
+#     passwd, su and umount; set-group-ID shadow (mode 2755) usr/bin/chage, usr/bin/expiry and usr/sbin/unix_chkpwd.
+#     usr/bin/nsenter is mode 0755 (not set-user-ID). The Dockerfile neither adds nor removes any of these bits and
+#     does not touch /etc/fstab; its `apt-get upgrade` keeps each package's own file modes.
+#   - Importing every appliance and engine module (40) plus azure.identity, the two azure.mgmt clients and msal on
+#     Python 3.15.3 with the locked dependency set loaded neither sqlite3 nor libsqlite3 nor libacl, no installed
+#     Python extension links either library, and nothing in src/ or packages/cloud-assessor-core/src uses SQLite,
+#     subprocess or setlocale.
+#   - The application runs as one Python process (python -m cloud_assessor_appliance) as uid 10001; the image's
+#     health check also starts a short-lived `python -c` command every 30 seconds, as the same user. Neither starts
+#     any other program. The image is deployed on Azure Container Apps (infrastructure/terraform/appliance-azure),
+#     which "doesn't allow privileged containers mode with host-level access"
+#     (https://learn.microsoft.com/azure/container-apps/containers#limitations). That page says nothing more about
+#     Linux capabilities, and no Microsoft Learn page found on 2026-12-18 says whether Container Apps sets
+#     no-new-privileges or drops capabilities. So no statement below relies on either: the set-user-ID mount and
+#     umount are accepted on util-linux's own /etc/fstab rule alone (see CVE-2026-76642).
+#   - Not re-checked here: Debian's own status for each id ("no fix yet", "no-dsa") is taken from the Cloud Crawler
+#     register of 2026-12-18; the Debian security tracker could not be reached when this file was written. Trivy's
+#     "no fixed version" for each id was checked.
+#
+# The managed identity: the appliance reads Azure with a user-assigned managed identity, so a person who can already
+# run commands inside the container can also ask the identity endpoint for a token with the identity's read-only
+# roles. Every flaw below needs that same foothold first, so none of them gives an attacker anything that foothold
+# does not already give. The identity raises the stakes of a break-in, not the reach of these flaws; keeping the
+# container free of a way in (the gate, the boundary checks, the read-only roles) is what protects the token.
+#
+# Status: proposed on 2026-12-18; the owner accepts the reasons by merging this file.
+vulnerabilities:
+  - id: CVE-2025-69720
+    statement: >-
+      ncurses (libncursesw6, libtinfo6, ncurses-base, ncurses-bin 6.5+20250216-2). The stack overflow is in the infocmp
+      command-line tool. infocmp is installed with the base image, but nothing in the appliance runs it (the code starts
+      no other programs), and the application runs as one Python process as uid 10001 (plus a short-lived Python health
+      check), so an attacker would first need to run commands inside the container. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-16742
+    statement: >-
+      systemd (libsystemd0, libudev1 257.13-1~deb13u1). The flaw is in systemd-homed. Only the two client libraries are
+      installed; systemd-homed and homectl are absent from the image (checked in the base image's file system on
+      2026-12-18), and a container has no homed-managed users. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-54369
+    statement: >-
+      acl (libacl1 2.3.2-2+b1). The symlink flaw needs a privileged program to call the libacl path functions on a path
+      an attacker controls. getfacl and setfacl are absent; the library is linked only by cp, mv, install, sed, tar,
+      useradd and usermod, none of which is set-user-ID and none of which the appliance runs (useradd runs once, as
+      root, at build time, on fixed names). No Python extension in the image links libacl, and the application runs as
+      one Python process as uid 10001 (plus a short-lived Python health check), so no privileged program ever works on a
+      path an attacker chose. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-76642
+    statement: >-
+      util-linux 2.41.5-0+deb13u1 (bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount,
+      util-linux). The flaw is in mount(8) running post-mount hooks after a failed helper. mount and umount are
+      set-user-ID root in this image (mode 4755, as Debian ships them; the Dockerfile does not change that), so the
+      question is whether uid 10001 can make them run a helper or hooks as root. It cannot: for a user other than root,
+      mount keeps its root rights only for a mount that an /etc/fstab line marked user, users, owner or group allows;
+      otherwise it refuses before any helper runs, drops its set-user-ID rights and carries on as the ordinary user
+      (mount(8) "Non-superuser mounts", and evaluate_permissions in libmount/src/context_mount.c, util-linux v2.41.5:
+      https://github.com/util-linux/util-linux/blob/v2.41.5/sys-utils/mount.8.adoc). Any option a non-root user may not
+      use also drops those rights, and LIBMOUNT_FSTAB is ignored for set-user-ID runs. This image's /etc/fstab holds one
+      comment line and no entries. It also needs a person already running commands inside the container, and the
+      appliance never runs mount. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-78408
+    statement: >-
+      util-linux 2.41.5-0+deb13u1 (same packages as CVE-2026-76642). The flaw is in nsenter --join-cgroup. nsenter is
+      installed but is not set-user-ID (mode 0755 in the base image, checked on 2026-12-18), so it runs with the rights
+      of whoever starts it, here a non-root user (uid 10001) whose container Azure Container Apps does not run in
+      privileged mode with host-level access. Using the flaw also needs a person already running commands inside the
+      container, and the appliance never runs nsenter. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-78409
+    statement: >-
+      util-linux 2.41.5-0+deb13u1 (same packages as CVE-2026-76642). The flaw is in the X-mount.subdir option, which
+      works only for a mount that an /etc/fstab entry authorizes. The image's /etc/fstab holds one comment line and no
+      entries (checked in the base image on 2026-12-18), so the option cannot be reached. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-78410
+    statement: >-
+      util-linux 2.41.5-0+deb13u1 (same packages as CVE-2026-76642). The flaw is in restricted bind mounts, which work
+      only for a mount that an /etc/fstab entry authorizes. The image's /etc/fstab holds one comment line and no entries
+      (checked in the base image on 2026-12-18), so the flaw cannot be reached. Debian has no fix yet.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-9538
+    statement: >-
+      perl-base 5.40.1-6+deb13u1 (Trivy status fix_deferred: Debian has chosen not to fix it yet). The flaw is in the
+      Perl module Archive::Tar. The module is not in the image (no Archive/Tar file in the base image's file system,
+      checked on 2026-12-18; the Dockerfile only upgrades packages and installs none), and nothing in the appliance runs
+      Perl, so the finding names a package that does not ship the vulnerable code.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-119373
+    statement: >-
+      sqlite3 (libsqlite3-0 3.46.1-7+deb13u2). Exploiting it needs a program that feeds SQLite a crafted FTS5 (full-text
+      search) table with negative rowids and a prefix MATCH query. Nothing in the appliance uses SQLite: no code in src/
+      or packages/cloud-assessor-core/src touches it, and importing every appliance and engine module (40) with the
+      Azure libraries on Python 3.15.3 loaded neither Python's sqlite3 module nor libsqlite3. The library comes with the
+      python base image; the only other program that links it there is lslogins (through liblastlog2), which the
+      container never runs. The application runs as one Python process as uid 10001 (plus a short-lived Python health
+      check). Debian marks it no-dsa (minor issue) for trixie, so no fix is coming for Debian 13.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-119374
+    statement: >-
+      sqlite3 (libsqlite3-0 3.46.1-7+deb13u2). Exploiting it needs a program that feeds SQLite an attacker-supplied
+      database file with a corrupted FTS5 index and then deletes rows while FTS5's secure-delete option is on. Nothing
+      in the appliance uses SQLite: no code in src/ or packages/cloud-assessor-core/src touches it, and importing every
+      appliance and engine module (40) with the Azure libraries on Python 3.15.3 loaded neither Python's sqlite3 module
+      nor libsqlite3. The only other program that links the library is lslogins, which the container never runs; the
+      application runs as one Python process as uid 10001 (plus a short-lived Python health check). Debian marks it
+      no-dsa (minor issue) for trixie.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-119379
+    statement: >-
+      sqlite3 (libsqlite3-0 3.46.1-7+deb13u2). Exploiting it needs a program that feeds SQLite an attacker-supplied
+      changeset applied through the session extension. Nothing in the appliance uses SQLite: no code in src/ or
+      packages/cloud-assessor-core/src touches it, and importing every appliance and engine module (40) with the Azure
+      libraries on Python 3.15.3 loaded neither Python's sqlite3 module nor libsqlite3. The only other program that
+      links the library is lslogins, which the container never runs; the application runs as one Python process as uid
+      10001 (plus a short-lived Python health check). Debian marks it no-dsa (minor issue) for trixie.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-119586
+    statement: >-
+      sqlite3 (libsqlite3-0 3.46.1-7+deb13u2). The command injection is in the sqlite3 command-line shell's .recover
+      command. That shell comes with the sqlite3 package, which is not installed in this image; only the library is, and
+      it cannot be removed because the essential util-linux package needs it through liblastlog2-2. Nothing in the
+      appliance uses SQLite, and the application runs as one Python process as uid 10001 (plus a short-lived Python
+      health check). Debian marks it no-dsa (minor issue) for trixie. The boundary-check step of publish-images.yml and
+      the image job of ci.yml fail if a sqlite3 program is ever present in either target.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-91094
+    statement: >-
+      dpkg (dpkg 1.22.22). The directory traversal is in dpkg-source, when it unpacks a Debian 3.0 (quilt) source
+      package. dpkg-source belongs to dpkg-dev, which is not installed in this image, and nothing in the appliance
+      unpacks source packages: the application runs as one Python process as uid 10001 (plus a short-lived Python health
+      check). dpkg itself is an essential package and is the package database the scan reads. Debian marks it no-dsa
+      (minor issue) for trixie. The boundary-check step of publish-images.yml and the image job of ci.yml fail if
+      dpkg-source is ever present in either target.
+    owner: saulpatinojr
+    expired_at: 2027-01-23
+  - id: CVE-2026-146838
+    statement: >-
+      glibc (libc6, libc-bin 2.41-12+deb13u6). The buffer overflow needs a program to call wcrtomb or wcsrtombs while
+      the active LC_CTYPE locale uses the CP1255 or CP1258 character set; of glibc's locales only yi_US uses CP1255. The
+      image has no compiled locale besides C.utf8 (and the built-in C and POSIX), and sets LANG=C.UTF-8 (the base
+      image's own setting; nothing in the Dockerfile or the Container Apps configuration names another locale or
+      LOCPATH). CPython itself calls setlocale(LC_CTYPE, "") at startup, which picks the locale those settings name, so
+      the process runs in C.UTF-8; no appliance code calls setlocale, and Python's own cp1255 codec does not use glibc.
+      The application runs as one Python process as uid 10001 (plus a short-lived Python health check), and the C
+      library cannot be removed. Debian marks it no-dsa (minor issue) for trixie. The boundary-check step of
+      publish-images.yml and the image job of ci.yml fail if a yi_US, CP1255 or CP1258 locale is present, if the locale
+      settings name one, or if locale -a cannot run.
+    owner: saulpatinojr
+    expired_at: 2027-01-23

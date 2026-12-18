@@ -2,7 +2,10 @@
 # Appliance image: docker.io/hybridcloudworks/img-ca-appliance-app, published on v* tags by digest through the
 # Docker OIDC connection (conventions-publishing.md): no DOCKERHUB_USERNAME/DOCKERHUB_TOKEN secrets, workload identity
 # only. Both Dockerfile targets are built; the `lab` boundary-proof target is RUN as a check and never pushed. Order:
-# build -> boundary checks -> Trivy -> push with provenance + SBOM -> attest -> digest. A failing check publishes nothing.
+# build -> boundary checks -> Trivy gate -> Trivy register pass -> push with provenance + SBOM -> attest -> digest. A
+# failing check publishes nothing. The gate fails on fixable HIGH/CRITICAL findings and does not read .trivyignore.yaml;
+# the register pass then lists every HIGH/CRITICAL finding that file does not accept, as warnings. It does not fail
+# the run; a broken register pass shows as a warning.
 # Until the owner creates the OIDC connection and sets DOCKERHUB_ENABLED=true / DOCKERHUB_CONNECTION=<uuid>, the push
 # is skipped. A workflow_dispatch from a branch builds, proves and scans but never pushes: only a v* tag ref can.
 # The first step checks that the tag, every package version, the changelog and the tagged commit agree
@@ -59,8 +62,9 @@ jobs:
           test "$(docker run --rm "${IMAGE}:scan" id -u)" = "10001"
           if docker run --rm -e AZURE_CLIENT_SECRET=x -e CA_SCOPES=/subscriptions/00000000-0000-0000-0000-000000000001 "${IMAGE}:scan"; then echo "::error::started with a client secret"; exit 1; fi
           if docker run --rm "${IMAGE}:scan"; then echo "::error::started without CA_SCOPES"; exit 1; fi
-          # The scan below shows fixed findings only, so three base-image findings Debian 13 will never fix stay hidden.
-          # These checks stop the build if anything that would make one of them reachable appears.
+          # The gate below shows fixed findings only. Of the 14 unfixed base-image findings accepted in .trivyignore.yaml,
+          # these three have build-time checks: they stop the build if anything that would make one of them reachable
+          # appears.
           # CVE-2026-119586 (libsqlite3-0) is only reachable through the sqlite3 command-line program.
           if docker run --rm hcw-cloud-assessor-lab:scan sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the lab target (CVE-2026-119586)"; exit 1; fi
           if docker run --rm "${IMAGE}:scan" sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the appliance image (CVE-2026-119586)"; exit 1; fi
@@ -68,11 +72,72 @@ jobs:
           if docker run --rm hcw-cloud-assessor-lab:scan sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the lab target (CVE-2026-91094)"; exit 1; fi
           if docker run --rm "${IMAGE}:scan" sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the appliance image (CVE-2026-91094)"; exit 1; fi
           # CVE-2026-146838 (glibc) needs a yi_US, CP1255 or CP1258 locale; this also fails if locale -a cannot run.
-          if docker run --rm hcw-cloud-assessor-lab:scan sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
-          if docker run --rm "${IMAGE}:scan" sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
+          if docker run --rm hcw-cloud-assessor-lab:scan sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
+          if docker run --rm "${IMAGE}:scan" sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
       - name: Scan the appliance image before publishing (HIGH/CRITICAL, fixed only)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: { image-ref: "${{ env.IMAGE }}:scan", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true }
+      # The register pass: the same Trivy (skip-setup-trivy reuses the binary the gate installed), unfixed findings
+      # included, the accepted-risk file applied. It only runs when the gate passed, and it scans with exactly the
+      # vulnerability database the gate just used: no cache restore (an older cached database could replace the gate's)
+      # and no download (a network or rate-limit failure here would otherwise stop a release the gate allowed). It is
+      # advisory, so continue-on-error keeps it from blocking the release; it does not fail the run on findings, and a
+      # broken register pass shows as a warning from the report step below.
+      - name: Register pass, HIGH/CRITICAL findings .trivyignore.yaml does not accept (warns, does not fail the run)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+          TRIVY_SKIP_JAVA_DB_UPDATE: "true"
+        with:
+          image-ref: "${{ env.IMAGE }}:scan"
+          scanners: vuln
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: false
+          trivyignores: .trivyignore.yaml
+          exit-code: "0"
+          format: json
+          output: ${{ runner.temp }}/trivy-register.json
+          skip-setup-trivy: true
+          cache: "false"
+      - name: Report the findings the register does not accept
+        if: always()
+        env: { REPORT: "${{ runner.temp }}/trivy-register.json" }
+        run: |
+          set -euo pipefail
+          # A missing or unreadable report (the register pass did not run, or broke) is one visible warning, never
+          # silence and never "everything accepted"; the run's result is left to the steps that decide it.
+          if ! [ -s "$REPORT" ] || ! jq -e '.SchemaVersion == 2 and (.Results | type == "array")' "$REPORT" >/dev/null 2>&1; then
+            echo "::warning title=Image scan register::the register pass did not run or its report is missing or unreadable, so the findings .trivyignore.yaml does not accept are unknown for this run."
+            {
+              echo "### Image scan register (accepted-risk file: .trivyignore.yaml)"
+              echo ""
+              echo "The register pass did not run or its report is missing or unreadable; nothing is known about unaccepted findings for this run."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Every value is cut down to safe characters before it reaches a workflow command or the summary.
+          rows="$(jq -r '[.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion, (.FixedVersion // "none")]
+            | map(tostring | gsub("[^A-Za-z0-9._:+~-]"; "_"))] | unique[] | @tsv' "$REPORT")"
+          ids="$(printf '%s\n' "$rows" | awk -F '\t' 'NF { print $1 }' | sort -u)"
+          count=0
+          if [ -n "$ids" ]; then count="$(printf '%s\n' "$ids" | wc -l | tr -d ' ')"; fi
+          {
+            echo "### Image scan register (accepted-risk file: .trivyignore.yaml)"
+            echo ""
+            echo "HIGH/CRITICAL vulnerability ids not accepted in .trivyignore.yaml: ${count}."
+            if [ "$count" -gt 0 ]; then
+              echo ""
+              echo "| Id | Severity | Package | Installed | Fixed in |"
+              echo "| --- | --- | --- | --- | --- |"
+              printf '%s\n' "$rows" | awk -F '\t' 'NF { printf "| %s | %s | %s | %s | %s |\n", $1, $2, $3, $4, $5 }'
+              echo ""
+              echo "Decide each one: fix it, or add an entry with a reason, an owner and an expiry date."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          for id in $ids; do
+            echo "::warning title=Image scan register::${id} (HIGH/CRITICAL) is not accepted in .trivyignore.yaml; fix it or add an entry with a reason, an owner and an expiry date."
+          done
       - name: Publishing is enabled (repository variables DOCKERHUB_ENABLED and DOCKERHUB_CONNECTION)
         id: gate
         env: { ENABLED: "${{ vars.DOCKERHUB_ENABLED }}", CONNECTION: "${{ vars.DOCKERHUB_CONNECTION }}" }
