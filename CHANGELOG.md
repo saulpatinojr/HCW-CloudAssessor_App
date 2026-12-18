@@ -566,6 +566,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Nothing in the engine, the catalog or the wheel changes, so nothing reaches the lab edition and its
   `docs/whats-new-upstream.md` needs no entry.
+- **The image scan now runs a pinned Trivy, 0.76.1, instead of whatever the scan action installs by default.** Trivy
+  is the program that scans the appliance image for known vulnerabilities in `publish-images.yml`. The pinned scan
+  action (`aquasecurity/trivy-action` v0.36.0) installs Trivy v0.70.0 unless told otherwise, which is older than
+  0.72.0. Cloud Crawler's App requires 0.72.0 or later for a plugin path-traversal fix and cites GHSA-69fq-xp46-6x23
+  for it (taken from its `scripts/scan-image.sh`; the advisory itself was not re-read here). The gate step now sets
+  `version: "v0.76.1"`, the release Cloud Crawler's App scans with
+  ([release page](https://github.com/aquasecurity/trivy/releases/tag/v0.76.1)). Only the gate installs Trivy: the
+  register pass after it sets `skip-setup-trivy` and runs the same binary, so one pin covers both. The action's
+  installer (`setup-trivy`, pinned inside the action) runs Trivy's own install script, which checks the download's
+  SHA-256 against that release's checksums file before installing it. `tests/unit/test_image_scan.py` now fails if
+  the gate names no exact release, names one older than 0.72.0, or if any later Trivy step installs its own Trivy.
+  Nothing in the engine changes, so the lab edition is not affected.
+- **A weekly reminder before an accepted-risk entry expires.** New workflow `.github/workflows/register-expiry.yml`
+  runs every Monday at 03:41 UTC (and by hand). It reads every `expired_at` date in `.trivyignore.yaml`, and if any
+  entry expires within 14 days (or already has), it opens one issue labelled `image-scan-register` that lists the
+  entries and says what to do: re-run the scan, delete the entry if a fix now exists, otherwise re-check its reason
+  and move the date forward by at most 180 days in a reviewed pull request. It never opens a second issue while one
+  is open. A missing, empty or unreadable register fails the run, so a broken reminder shows as a red run rather than
+  silence. It uses only the built-in `GITHUB_TOKEN` (top-level permissions empty; its one job has `contents: read`
+  and `issues: write`), so no new credential is added. The same workflow runs in every HCW repository that keeps
+  such a register. It reads each entry with yq's string interpolation (`"\(.expired_at) \(.id)"`), because yq
+  4.55.1 (the version on GitHub's ubuntu-26.04 runners) reads an unquoted date as a timestamp and fails when text is
+  added to it with `+`. An entry passes only with a `YYYY-MM-DD` date and a `CVE-` or `GHSA-` id, so nothing else
+  from the file reaches the issue, and the issue says to close it in the pull request that removes the entries or
+  moves their dates. It runs on `ubuntu-26.04`, like every workflow here. GitHub turns off a public repository's
+  scheduled workflows after 60 days with no activity, so the register test failing on pull requests stays the second
+  safety net. `tests/unit/test_register_expiry.py` checks the workflow against the design and runs its script against
+  the real register and made-up ones with the real `yq` (mikefarah's; skipped only where `yq --version` does not say
+  so), with `gh` and `date` replaced by stand-ins (nothing due, one due, one past its date, an issue already open,
+  eleven broken registers, and the old `+` form, which must still fail).
+  `tests/unit/test_workflows.py` now also accepts empty top-level permissions. Nothing in the engine changes, so the
+  lab edition is not affected.
 
 ## [0.3.2] - 2026-11-04
 

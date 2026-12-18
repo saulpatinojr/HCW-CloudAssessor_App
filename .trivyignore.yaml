@@ -17,7 +17,8 @@
 #   statement   the reason: why it does not put this appliance at risk, written so a stranger can check it
 #   owner       the GitHub user who answers for the decision
 #   expired_at  the date the decision stops holding (YYYY-MM-DD, at most 180 days ahead); Trivy stops hiding the
-#               finding on that date, and the same test fails on every pull request until someone re-reads the entry
+#               finding on that date, and the same test fails on every pull request until someone re-reads the entry;
+#               .github/workflows/register-expiry.yml opens an issue (label image-scan-register) 14 days before
 #
 # How to renew or remove an entry: run the publish-images workflow by hand (a dry run; it never pushes from a branch)
 # and read the register pass. If a fixed package exists now, the gate fails and the base image is updated; then delete

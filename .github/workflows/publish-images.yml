@@ -74,9 +74,22 @@ jobs:
           # CVE-2026-146838 (glibc) needs a yi_US, CP1255 or CP1258 locale; this also fails if locale -a cannot run.
           if docker run --rm hcw-cloud-assessor-lab:scan sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
           if docker run --rm "${IMAGE}:scan" sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
+      # The Trivy version is pinned here, on the gate, which is the step that installs Trivy; the register pass below
+      # skips the install (skip-setup-trivy) and runs this same binary. Without `version` the action installs its own
+      # default (v0.70.0 for this action release). HCW-CloudCrawler_App requires 0.72.0 or later for the plugin
+      # path-traversal fix (it cites GHSA-69fq-xp46-6x23) and scans with v0.76.1, released 2026-10-21
+      # (its scripts/scan-image.sh). https://github.com/aquasecurity/trivy/releases/tag/v0.76.1
+      # How it is installed: the action's pinned setup-trivy runs Trivy's own contrib/install.sh, which downloads that
+      # release's archive and checks its SHA-256 against the release's checksums file before installing it. To move the
+      # pin, change it here and in tests/unit/test_image_scan.py (which refuses anything older than 0.72.0).
       - name: Scan the appliance image before publishing (HIGH/CRITICAL, fixed only)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with: { image-ref: "${{ env.IMAGE }}:scan", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true }
+        with:
+          image-ref: "${{ env.IMAGE }}:scan"
+          exit-code: "1"
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: true
+          version: "v0.76.1"
       # The register pass: the same Trivy (skip-setup-trivy reuses the binary the gate installed), unfixed findings
       # included, the accepted-risk file applied. It only runs when the gate passed, and it scans with exactly the
       # vulnerability database the gate just used: no cache restore (an older cached database could replace the gate's)

@@ -10,6 +10,7 @@ warning). These are static checks of the files; they do not prove how Trivy or G
 
 from __future__ import annotations
 
+import copy
 import re
 from datetime import date, timedelta
 
@@ -22,6 +23,10 @@ REGISTER = ROOT / ".trivyignore.yaml"
 WORKFLOW = ROOT / ".github" / "workflows" / "publish-images.yml"
 TRIVY_ACTION = "aquasecurity/trivy-action@"
 MAX_DAYS_AHEAD = 180
+# The Trivy release the gate installs (and the register pass reuses). 0.72.0 is the first with the plugin
+# path-traversal fix (GHSA-69fq-xp46-6x23); the pin matches HCW-CloudCrawler_App's scripts/scan-image.sh.
+PINNED_TRIVY = "v0.76.1"
+MIN_TRIVY = (0, 72, 0)
 REQUIRED = ("id", "statement", "owner", "expired_at")
 OPTIONAL = ("paths", "purls")
 VULN_ID = re.compile(r"^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3}|DSA-\d+-\d+|DLA-\d+-\d+)$")
@@ -210,6 +215,7 @@ def test_the_gate_is_unchanged_fixable_high_and_critical_fail_and_it_never_reads
         "exit-code": "1",
         "severity": "HIGH,CRITICAL",
         "ignore-unfixed": True,
+        "version": PINNED_TRIVY,
     }, "the gate is exactly as it was; feeding it the register could hide a finding that has a fix"
     assert "continue-on-error" not in gate and "if" not in gate
     assert "env" not in gate, "the gate downloads and uses the current vulnerability database"
@@ -264,3 +270,55 @@ def test_nothing_outside_the_two_steps_changes_how_trivy_runs():
         assert not [key for key in scope if str(key).upper().startswith("TRIVY_")], scope
     for name in ("trivy.yaml", "trivy.yml", ".trivyignore"):
         assert not (ROOT / name).exists(), f"{name} at the root would be read by the gate too"
+
+
+def trivy_version_problem(steps: list[dict]) -> str:
+    """Why the Trivy steps do not run a pinned Trivy of at least MIN_TRIVY; an empty string means they do.
+
+    Only a step without skip-setup-trivy installs Trivy, so exactly one step (the first) may install it, and it must
+    name an exact release; every later step must reuse that binary. Without `version` the action installs its own
+    default, which for the pinned action release is v0.70.0, older than the fix."""
+    trivy = [s for s in steps if str(s.get("uses", "")).startswith(TRIVY_ACTION)]
+    if not trivy:
+        return "no Trivy step"
+    installers = [s for s in trivy if (s.get("with") or {}).get("skip-setup-trivy") is not True]
+    if installers != trivy[:1]:
+        return "only the first Trivy step may install Trivy; every later one must set skip-setup-trivy: true"
+    raw = str((installers[0].get("with") or {}).get("version", ""))
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", raw)
+    if not match:
+        return f"the installing step names no exact Trivy release (version: {raw!r})"
+    if tuple(int(part) for part in match.groups()) < MIN_TRIVY:
+        return f"Trivy {raw} is older than 0.72.0, the first release with the plugin path-traversal fix"
+    return ""
+
+
+def test_the_gate_installs_a_pinned_trivy_new_enough_and_the_register_pass_reuses_it():
+    steps = _steps()
+    assert trivy_version_problem(steps) == ""
+    assert _trivy_steps()[0][1]["with"]["version"] == PINNED_TRIVY
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (lambda gate, register: gate["with"].pop("version"), "names no exact Trivy release"),
+        (lambda gate, register: gate["with"].update(version="latest"), "names no exact Trivy release"),
+        (lambda gate, register: gate["with"].update(version="v0.70.0"), "older than 0.72.0"),
+        (lambda gate, register: gate["with"].update(version="v0.71.9"), "older than 0.72.0"),
+        (lambda gate, register: register["with"].pop("skip-setup-trivy"), "only the first Trivy step may install"),
+        (lambda gate, register: gate["with"].update({"skip-setup-trivy": True}), "only the first Trivy step"),
+    ],
+)
+def test_each_way_the_trivy_pin_can_be_lost_is_reported(change, expected):
+    steps = copy.deepcopy(_steps())
+    trivy = [s for s in steps if str(s.get("uses", "")).startswith(TRIVY_ACTION)]
+    change(trivy[0], trivy[1])
+    assert expected in trivy_version_problem(steps)
+
+
+def test_a_trivy_release_at_or_above_the_fix_passes():
+    for version in ("v0.72.0", "v0.80.3", "v1.0.0"):
+        steps = copy.deepcopy(_steps())
+        next(s for s in steps if str(s.get("uses", "")).startswith(TRIVY_ACTION))["with"]["version"] = version
+        assert trivy_version_problem(steps) == "", version
