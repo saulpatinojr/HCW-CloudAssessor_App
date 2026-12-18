@@ -92,6 +92,38 @@ def test_ci_runs_every_section_20_check_that_can_run_in_ci():
         assert needle in text, needle
 
 
+_UNREACHABLE_PRECONDITION_CHECKS = (
+    # CVE-2026-119586 (libsqlite3-0): only reachable through the sqlite3 command-line program.
+    'sh -c "command -v sqlite3"',
+    # CVE-2026-91094 (dpkg): only reachable through dpkg-source (dpkg-dev).
+    'sh -c "command -v dpkg-source"',
+    # CVE-2026-146838 (glibc): needs a yi_US, CP1255 or CP1258 locale; fails if locale -a cannot run.
+    'sh -c \'l=$(locale -a) || exit 0; printf "%s\\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; '
+    'case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1\'',
+)
+
+
+def test_both_images_are_checked_for_what_would_make_the_unfixed_base_findings_reachable():
+    """The publish scan reports fixed findings only, so three HIGH findings Debian 13 will never fix stay hidden.
+    They are unreachable only while the image has no sqlite3 program, no dpkg-source and no yi_US/CP1255/CP1258
+    locale. Both workflows check both targets for that, and publish-images.yml does it before the scan."""
+    images = {
+        "ci.yml": ("hcw-cloud-assessor-lab:dev", "hcw-cloud-assessor-appliance:dev"),
+        "publish-images.yml": ("hcw-cloud-assessor-lab:scan", '"${IMAGE}:scan"'),
+    }
+    for name, refs in images.items():
+        steps = _steps(name)
+        runs = [str(step.get("run", "")) for step in steps]
+        for ref in refs:
+            for check in _UNREACHABLE_PRECONDITION_CHECKS:
+                line = f'if docker run --rm {ref} {check}; then echo "::error::'
+                found = [i for i, run in enumerate(runs) if line in run]
+                assert found, f"{name}: {ref} is not checked with {check}"
+                if name == "publish-images.yml":
+                    scan = next(i for i, s in enumerate(steps) if "trivy-action" in s.get("uses", ""))
+                    assert found[0] < scan, f"{name}: the {check} check on {ref} must run before the scan"
+
+
 def _steps(name: str) -> list[dict]:
     doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
     return [step for job in doc["jobs"].values() for step in job["steps"]]

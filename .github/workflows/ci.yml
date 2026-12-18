@@ -207,4 +207,13 @@ jobs:
           test "$(docker run --rm hcw-cloud-assessor-appliance:dev id -u)" = "10001"
           if docker run --rm -e AZURE_CLIENT_SECRET=x -e CA_SCOPES=/subscriptions/00000000-0000-0000-0000-000000000001 hcw-cloud-assessor-appliance:dev; then echo "::error::the appliance started with a client secret in the environment"; exit 1; fi
           if docker run --rm hcw-cloud-assessor-appliance:dev; then echo "::error::the appliance started without CA_SCOPES"; exit 1; fi
+          # CVE-2026-119586 (libsqlite3-0, no Debian 13 fix) is only reachable through the sqlite3 command-line program.
+          if docker run --rm hcw-cloud-assessor-lab:dev sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the lab target (CVE-2026-119586)"; exit 1; fi
+          if docker run --rm hcw-cloud-assessor-appliance:dev sh -c "command -v sqlite3"; then echo "::error::the sqlite3 command-line program is present in the appliance image (CVE-2026-119586)"; exit 1; fi
+          # CVE-2026-91094 (dpkg, no Debian 13 fix) is only reachable through dpkg-source, which comes with dpkg-dev.
+          if docker run --rm hcw-cloud-assessor-lab:dev sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the lab target (CVE-2026-91094)"; exit 1; fi
+          if docker run --rm hcw-cloud-assessor-appliance:dev sh -c "command -v dpkg-source"; then echo "::error::dpkg-source is present in the appliance image (CVE-2026-91094)"; exit 1; fi
+          # CVE-2026-146838 (glibc, no Debian 13 fix) needs a yi_US, CP1255 or CP1258 locale; this also fails if locale -a cannot run.
+          if docker run --rm hcw-cloud-assessor-lab:dev sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
+          if docker run --rm hcw-cloud-assessor-appliance:dev sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
           echo "boundary proved in both directions"
