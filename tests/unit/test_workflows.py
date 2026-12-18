@@ -19,6 +19,7 @@ def test_workflow_set_is_complete():
         "dependabot-lockfiles.yml",
         "publish-core.yml",
         "publish-images.yml",
+        "register-expiry.yml",
         "rehearse-self-merging-pr.yml",
         "release.yml",
         "repository-admin.yml",
@@ -47,7 +48,8 @@ def test_runners_permissions_and_no_long_lived_tokens():
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
         assert "ubuntu-latest" not in code and "DOCKERHUB_TOKEN" not in code and "DOCKERHUB_USERNAME" not in code
         assert "PYPI_TOKEN" not in code and "PYPI_API_TOKEN" not in code and "setup-uv" not in code
-        assert doc["permissions"] == {"contents": "read"}, f"{path.name}: top-level permissions must be contents: read"
+        # contents: read at most; register-expiry.yml grants nothing at the top and gives its one job what it needs.
+        assert doc["permissions"] in ({"contents": "read"}, {}), f"{path.name}: top-level permissions too wide"
         for name, job in doc["jobs"].items():
             assert job["runs-on"] == "ubuntu-26.04", f"{path.name}:{name}"
 
