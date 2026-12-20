@@ -267,7 +267,7 @@ infrastructure inventory. Security controls should land before the first collect
 - **Done (2026-10-10):** `.github/workflows/security.yml` (dependency-review, CodeQL python and javascript-typescript, gitleaks, `pip-audit` on both locks); `.qlty/qlty.toml` enables `ruff` and `bandit` beside `trufflehog`. Scanner overlap (T-008) is left to the owner. **Owner step:** enable the Dependency graph at https://github.com/saulpatinojr/HCW-CloudAssessor_App/settings/security_analysis, otherwise the `dependency-review` job fails with "Dependency review is not supported on this repository" (seen on PR #6).
 - **Done (2026-12-20), qlty in CI (owner decision on R-008: keep qlty and connect it):** a new `qlty` job in
   `.github/workflows/ci.yml` installs a pinned qlty CLI (0.682.1, SHA-256 checked) and runs it with
-  `.qlty/qlty.toml`: on a pull request only the changed lines (`--upstream`), failing on a new finding; on a push to
+  `.qlty/qlty.toml`: on a pull request only what the pull request changed (`--upstream`), failing on a new finding; on a push to
   `main` and on a manual run every file (`--all`), printing every finding without failing (`--no-fail`). It is not a
   required check. `.qlty/qlty.toml` now has bandit skip the test folders (1,249 of its 1,260 findings were there,
   nearly all `assert` lines). Connecting Qlty Cloud is the owner's step, in R-008.

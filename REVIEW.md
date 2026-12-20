@@ -65,8 +65,8 @@ stays blocked.
 - `TODO.md` — T-001, T-020
 
 **Recommended next step**
-A single scoping session producing a one-page decision, published as a wiki page
-(`Assessment-Scope`) and reflected in `README.md`.
+Historical (the wiki is retired, see R-007): the scope decision is now published on the documentation site's
+Assessment scope page (https://docs.hybridcloudworks.com/apps/cloud-assessor/assessment-scope/) and reflected in `README.md`.
 
 ---
 
@@ -256,8 +256,8 @@ The criteria catalog cannot be authored safely, blocking the core of the assessm
 - `TODO.md` — T-023
 
 **Recommended next step**
-Request written confirmation of permitted use and record the required attribution text in
-the wiki so it can be applied consistently.
+Historical (the wiki is retired, see R-007): the attribution rules now live on the documentation site's Decision log
+(https://docs.hybridcloudworks.com/apps/cloud-assessor/decision-log/).
 
 ---
 
@@ -334,7 +334,7 @@ cannot change that. The owner switches it off at Settings > General > Features >
 (https://github.com/saulpatinojr/HCW-CloudAssessor_App/settings). Switching it off hides the old default `Home` page;
 nothing on it is needed. The text below is kept as the record of the question.
 
-**Update (2026-12-20):** the wiki's `Home` page now exists (wiki commit `2a67973`, 2026-08-06), so the wiki has a git
+**Earlier update (before the retirement above):** the wiki's `Home` page existed (wiki commit `2a67973`, 2026-08-06), so the wiki has a git
 remote: `HCW-CloudAssessor_App.wiki.git`. The older address, `Work-Complete_Cloud_Assessment.wiki.git`, came from the
 repository's earlier name and is replaced below. What is still blocked: cloud sessions (Claude Code on the web) still cannot
 push to the wiki, so a cloud session cannot add or change wiki pages.
@@ -385,7 +385,7 @@ request, so the result can be read in the job's log by anyone, without a qlty.sh
 release (0.682.1) and checks its SHA-256 digest before running it, and it uses `.qlty/qlty.toml` (trufflehog for
 secrets, ruff, and bandit for security patterns in Python).
 
-- On a pull request it checks only the lines the pull request changed (`qlty check --upstream origin/<base>`) and
+- On a pull request it checks only what the pull request changed (`qlty check --upstream origin/<base>`) and
   fails on a new finding.
 - On a push to `main`, and when run by hand, it checks every file (`qlty check --all`) and prints every finding, but
   does not fail (`--no-fail`). Today that full run reports 11 findings, listed in `TODO.md` T-010, to be looked at one
@@ -396,7 +396,7 @@ secrets, ruff, and bandit for security patterns in Python).
   cleanly for a while; that would be a change to the "Protect main" ruleset (`TODO.md` T-006).
 
 **What changed on the Cloud side.** The old Qlty Cloud status (`qlty check`, "Build errored") stopped appearing on
-commits, so the Qlty GitHub App was removed from the repository or the Qlty Cloud project was deleted. The problem
+commits. Why was not checked (the Qlty GitHub App may have been removed, or the Qlty Cloud project deleted). The problem
 this entry used to describe (a red status whose log only a qlty.sh account holder could read) is therefore gone.
 
 **One owner step is left: connect Qlty Cloud.** Only the owner's own accounts can do this (source:
@@ -408,7 +408,8 @@ https://docs.qlty.sh/cloud/quickstart):
 3. Choose **Add Project** and pick `HCW-CloudAssessor_App`.
 
 When it worked, Qlty Cloud analyses the default branch, and a qlty status appears on the next pull request. Qlty Cloud
-reads the same `.qlty/qlty.toml`, so it should report what the CI job reports. If the new Cloud status errors, the CI
+reads the same `.qlty/qlty.toml` unless analysis settings are changed on the Cloud side (the CI job ignores those:
+`QLTY_NO_CLOUD_CONFIG`), so it should report what the CI job reports. If the new Cloud status errors, the CI
 job's log is the place to compare against.
 
 **History.** Before 2026-12-20 this entry recorded that the Qlty Cloud status reported "Build errored" on every

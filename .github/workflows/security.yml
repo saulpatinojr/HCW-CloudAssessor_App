@@ -9,8 +9,8 @@ permissions:
   contents: read
 jobs:
   dependency-review:
-    # Needs the Dependency graph enabled on the repository (Settings > Code security; T-010 note): until the owner
-    # enables it the action fails with "Dependency review is not supported on this repository".
+    # Needs the Dependency graph enabled on the repository (Settings > Code security; T-010 note). It is on (TODO.md);
+    # if it is ever switched off, this job fails with "Dependency review is not supported on this repository".
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     steps:
