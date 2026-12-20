@@ -211,8 +211,8 @@ infrastructure inventory. Security controls should land before the first collect
   4. In each repository, **Settings → Secrets and variables → Dependabot → New repository secret**:
      `HCW_MAIN_ADMIN_CLIENT_ID` = the Client ID; `HCW_MAIN_ADMIN_PRIVATE_KEY` = the whole `.pem` file. Then delete the
      `.pem`.
-  **Not yet seen on GitHub:** it worked when Dependabot's next weekly `uv` pull request shows the commit "Regenerate
-  requirements*.lock.txt from uv.lock (make lock)" and the seven required checks ran on it by themselves.
+  How to tell it worked: Dependabot's weekly `uv` pull request shows the commit "Regenerate requirements*.lock.txt
+  from uv.lock (make lock)" and the required checks ran on it by themselves. Seen on 2026-12-15 (the next bullet).
 - **Done (2026-12-15), the owner follow-up above:** the App secrets are in place. On Dependabot's pull request
   [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130), `dependabot-lockfiles.yml` pushed commit
   `4f590218` "Regenerate requirements*.lock.txt from uv.lock (make lock)", and the required checks ran on it by
@@ -530,13 +530,13 @@ first — their outcome shapes the collector design.
 - **Recommended Action:** Implement management-group and subscription traversal so an
   assessment can be scoped to a subscription, a management group, or a whole tenant.
   Implement the RBAC and Entra ID reads the T-023 Zero Trust criteria require.
-- **Status:** Done
+- **Status:** In progress (scope half done; identity half is T-033)
 - **Notes for Future Engineers:** Directory reads go through Microsoft Graph, not ARM, with
   their own consent model and permission grants. Confirm during R-002 that Graph
   permissions were included — they are easy to omit from an access request that only
   mentions `Reader`, and their absence will not surface until this item starts.
 - **Done (2026-10-10):** Scope half done: `collectors/scope.py` (`/subscriptions/<guid>` and `/subscriptions/<guid>/resourceGroups/<name>`, no management-group traversal in v1). The identity half (Microsoft Graph and RBAC reads) is deferred to T-033; the identity-posture criteria stay `unknown`.
-- **Done (2026-12-20), scope half:** `src/cloud_assessor_appliance/collectors/scope.py` is the delivered part of this item. The identity half is tracked as T-033. Management-group traversal is not built; whether v1 needs it is left for the owner to decide.
+- **Checked 2026-12-20:** the scope half is delivered (`src/cloud_assessor_appliance/collectors/scope.py`). The item stays In progress because the identity half (Microsoft Graph and RBAC reads) is not built; it is tracked as T-033. Management-group traversal is not built either; whether v1 needs it is left for the owner to decide.
 
 ### T-028 — Implement scoring and report generation
 
@@ -558,16 +558,18 @@ first — their outcome shapes the collector design.
 ### T-029 — Bootstrap the GitHub Wiki
 
 - **Priority:** P1
-- **Description:** The wiki is enabled but empty. The documentation model directs all
-  long-form documentation there, so until it has a `Home` page there is no valid
-  destination for anything the four root files exclude.
+- **Description:** The wiki has only GitHub's default one-line `Home` page (wiki commit
+  `2a67973`, 2026-08-06, which still names the repository's old name). The documentation
+  model directs all long-form documentation there, so until it has a real `Home` page and
+  navigation there is no useful destination for anything the root files exclude.
 - **Dependencies:** R-007 (wiki not writable by automation)
-- **Recommended Action:** Create the `Home` page and a `_Sidebar` navigation page, with the
-  section structure proposed in T-030.
+- **Recommended Action:** Replace the default `Home` page and add a `_Sidebar` navigation
+  page, with the section structure proposed in T-030.
 - **Status:** Blocked
 - **Notes for Future Engineers:** A GitHub wiki has no git remote until its first page is
-  created through the web UI. That first page must be created manually; everything after it
-  can be pushed to `HCW-CloudAssessor_App.wiki.git` (the address the wiki had under the repository's
+  created through the web UI. That step is done (the default `Home` page exists), so pages
+  can now be pushed from a session on the owner's own computer (a cloud session is refused,
+  R-007) to `HCW-CloudAssessor_App.wiki.git` (the address the wiki had under the repository's
   old name, `Work-Complete_Cloud_Assessment.wiki.git`, is out of date).
 
 ### T-030 — Create the proposed wiki page set

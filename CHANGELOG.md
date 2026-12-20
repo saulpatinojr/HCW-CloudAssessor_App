@@ -33,14 +33,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the checks `lint`, `test`, `boundary`, `catalog-check`, `secret-scan`, `image` and `terraform`, and blocks deleting
     or force-pushing `main`. `dependency-review`, `pip-audit` and `codeql` are not required, and "require branches to
     be up to date before merging" is off. The `Protect release tags` ruleset (id 25778332) is active too.
-  - **`TODO.md`:** T-006, T-008 and T-027 (its scope half; the identity half is T-033) are Done; the owner steps in
+  - **`TODO.md`:** T-006 and T-008 are Done, and T-027 is In progress (its scope half is done; the identity half is T-033); the owner steps in
     T-009 (the lockfile App secrets, seen working on
     [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130)) and T-010 (the Dependency graph) are done;
     T-020, T-021 and T-022 are closed as declined; four "Done" notes that had slipped under the next phase heading are
     back inside their own items; the wiki address is corrected; and `README.md` now says how to install the pre-commit
     hooks (T-015).
   - **`REVIEW.md`:** R-004 (third-party integrations) is resolved as declined, so open blockers go from 4 to 3. R-007
-    notes that the wiki's `Home` page exists, but cloud sessions still cannot push to the wiki.
+    notes that the wiki's `Home` page exists, but cloud sessions still cannot push to the wiki. `REFACTOR_APP.md` sections 2 and 18 are marked as a historical snapshot of 2026-10-10.
 
 - **CI now checks the workflow files and the Dockerfile with the same three linters as the lab edition, and checks that
   every workflow installs the same uv**
