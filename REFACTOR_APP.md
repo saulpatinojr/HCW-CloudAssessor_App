@@ -21,6 +21,10 @@ This document is the only file added to this repository by the program. It turns
 
 ## 2 Current-state summary
 
+> **Historical snapshot.** This section and the backlog table in section 18 describe the repository as it was on
+> 2026-10-10 (head `44bc95b`). For the current status of each item read `TODO.md` and `REVIEW.md`, which are kept
+> up to date (last checked 2026-12-20).
+
 Evidence is the tree at `44bc95b`: eight files and no code.
 
 | Path | What it is | Finding |
@@ -524,6 +528,9 @@ Steps 1 to 7 are engineering; 8 needs the Docker Hub variables; 11 needs R-002. 
 | Data | None; both editions hold nothing beyond memory | A restart is a purge |
 
 ## 18 Prioritized implementation backlog
+
+> **Historical snapshot** (2026-10-10). Several dispositions below have since changed, for example T-006 is done
+> and R-004 with T-020 to T-022 were declined on 2026-10-25. `TODO.md` and `REVIEW.md` hold the current status.
 
 Disposition legend: **Instruction** (a section of this file), **Owner decision** (resolved by the 2026-10-09 decisions), **Deferred** (recorded, not in v1), **Stays blocked** (named human still required).
 

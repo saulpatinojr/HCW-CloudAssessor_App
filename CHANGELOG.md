@@ -24,6 +24,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The backlog is brought up to date, and two security settings are now on record** (2026-12-20). Documents only;
+  nothing the software does has changed. Checked through the GitHub API on 2026-12-20:
+  - **GitHub's own secret scanning and push protection are on** (`TODO.md` T-008). Push protection blocks a push that
+    contains a known kind of secret before it lands, instead of reporting it afterwards.
+  - **`main` is protected by the `Protect main` ruleset** (`TODO.md` T-006; a ruleset is the repository's list of merge
+    rules, id 25778318, active, last changed 2026-12-16). It requires a pull request, resolved review conversations and
+    the checks `lint`, `test`, `boundary`, `catalog-check`, `secret-scan`, `image` and `terraform`, and blocks deleting
+    or force-pushing `main`. `dependency-review`, `pip-audit` and `codeql` are not required, and "require branches to
+    be up to date before merging" is off. The `Protect release tags` ruleset (id 25778332) is active too.
+  - **`TODO.md`:** T-006 and T-008 are Done, and T-027 is In progress (its scope half is done; the identity half is T-033); the owner steps in
+    T-009 (the lockfile App secrets, seen working on
+    [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130)) and T-010 (the Dependency graph) are done;
+    T-020, T-021 and T-022 are closed as declined; four "Done" notes that had slipped under the next phase heading are
+    back inside their own items; the wiki address is corrected; and `README.md` now says how to install the pre-commit
+    hooks (T-015).
+  - **`REVIEW.md`:** R-004 (third-party integrations) is resolved as declined, so open blockers go from 4 to 3. R-007
+    notes that the wiki's `Home` page exists, but cloud sessions still cannot push to the wiki. `REFACTOR_APP.md` sections 2 and 18 are marked as a historical snapshot of 2026-10-10.
+
 - **CI now checks the workflow files and the Dockerfile with the same three linters as the lab edition, and checks that
   every workflow installs the same uv**
   ([HCW-HybridCloudWorks#1707](https://github.com/saulpatinojr/HCW-HybridCloudWorks/issues/1707), following
@@ -716,7 +734,7 @@ Caller sign-in with Microsoft Entra ID and the Terraform that turns it on, a `/a
 - **`security.yml` can be started by hand (ticket #30, CA-7).** The workflow now also has a `workflow_dispatch` trigger with
   no inputs, so the gitleaks scan can be run on demand instead of only on Mondays. Nothing else about the workflow
   changed; the dependency review job still runs only for pull requests. `tests/unit/test_workflows.py` pins this.
-- **Self-merging pull request, ready for the workflows that will need it.** The composite action `.github/actions/self-merging-pr` (the same file is in every HCW application repository) turns the files a job changed into one pull request on a fixed branch, opened with a short-lived GitHub App token scoped to this repository (Contents and Pull requests write), because `main` is protected by a ruleset that requires a pull request and a pull request opened with `GITHUB_TOKEN` neither is allowed here nor starts the required checks. It can turn on squash auto-merge and wait for the merge. `rehearse-self-merging-pr.yml` (Run workflow) rehearses it against a harmless file: by default it opens the pull request, turns on auto-merge, confirms the required checks start, and closes the pull request again; with `merge` ticked it really merges `.github/rehearsal.txt` once as the end-to-end proof. The credential is the repository-admin App (HCW Portfolio Admin) held by the `admin-ops` environment, an interim choice; `dependabot.yml` now also reads `.github/actions/*` so the action's pins stay current. **[VERIFY]** by running the rehearsal; it has not run yet.
+- **Self-merging pull request, ready for the workflows that will need it.** The composite action `.github/actions/self-merging-pr` (the same file is in every HCW application repository) turns the files a job changed into one pull request on a fixed branch, opened with a short-lived GitHub App token scoped to this repository (Contents and Pull requests write), because `main` is protected by a ruleset that requires a pull request and a pull request opened with `GITHUB_TOKEN` neither is allowed here nor starts the required checks. It can turn on squash auto-merge and wait for the merge. `rehearse-self-merging-pr.yml` (Run workflow) rehearses it against a harmless file: by default it opens the pull request, turns on auto-merge, confirms the required checks start, and closes the pull request again; with `merge` ticked it really merges `.github/rehearsal.txt` once as the end-to-end proof. The credential is the repository-admin App (HCW Portfolio Admin) held by the `admin-ops` environment, an interim choice; `dependabot.yml` now also reads `.github/actions/*` so the action's pins stay current. Verified after this release: `rehearse-self-merging-pr.yml` ran successfully twice on 2026-10-25 ([run 40192440873](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/runs/40192440873), [run 40192592092](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/runs/40192592092)).
 - `.github/workflows/repository-admin.yml`: an owner-approved, manually started workflow (dry run unless "apply" is ticked, every run approved in the `admin-ops` environment, short-lived GitHub App token limited to this repository). Tasks: `show-plan`, `protect-main` (ruleset requiring a pull request and the lint, test, boundary, catalog-check, secret-scan, image and terraform checks; `pip-audit` is added once it is stable), `protect-release-tags`, `delete-merged-branches`. `tests/unit/test_workflows.py` lists it.
 - `CLAUDE.md`: the working agreement for AI coding agents (commands, never-weaken list, documentation model, and a plain-language communication section for the owner). `scripts/check-docs-governance.py` now allow-lists it, and its test asserts a root `CLAUDE.md` passes while other stray markdown still fails.
 

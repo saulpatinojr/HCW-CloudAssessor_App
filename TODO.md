@@ -120,13 +120,20 @@ working CI signal.
 - **Dependencies:** T-005, R-008 (`qlty check` errors Cloud-side)
 - **Recommended Action:** Require a pull request before merging, require the CI checks from
   T-005 to pass, require branches to be up to date, and block force pushes and deletion.
-- **Status:** Blocked
+- **Status:** Done
 - **Ready (2026-10-10):** the checks to require are the `ci` workflow's `lint`, `test`, `catalog-check`, `boundary`, `terraform` and `image` jobs and the `security` workflow's `dependency-review`, `codeql`, `secret-scan` and `pip-audit` jobs; never `qlty check` (R-008).
 - **Notes for Future Engineers:** This is a repository settings change, not a file change,
   so it will not appear in any diff. Record that it was done in `CHANGELOG.md` so the next
   engineer does not have to check the settings page to find out. Do not add `qlty check` to
   the required set until R-008 is resolved — it currently errors on every commit and would
   block all merges.
+- **Done (2026-12-20):** checked through the GitHub API on 2026-12-20. The ruleset `Protect main` (id 25778318, last
+  changed 2026-12-16) is active. A ruleset is the repository's list of merge rules. It requires a pull request,
+  resolved review conversations, and the checks `lint`, `test`, `boundary`, `catalog-check`, `secret-scan`, `image`
+  and `terraform`; it blocks deleting `main` and force-pushing to it. The ruleset `Protect release tags` (id 25778332)
+  is active too. Two differences from the plan above, both deliberate: `dependency-review`, `pip-audit` and `codeql`
+  are not required checks, and "require branches to be up to date before merging" is off, which matches the owner's
+  decision of 2026-12-15 for the website repository. Recorded in `CHANGELOG.md`.
 
 ---
 
@@ -163,10 +170,14 @@ infrastructure inventory. Security controls should land before the first collect
   wanted or whether the overlap between GitGuardian and TruffleHog should be resolved (see
   T-010). If push protection is unavailable on the current plan, add a pre-push
   secret-detection hook in T-015.
-- **Status:** Not started
+- **Status:** Done
 - **Note (2026-10-10):** T-011 landed with `tests/security/test_no_secrets.py`, gitleaks and TruffleHog in place; push protection is still unconfirmed and is recorded in `CHANGELOG.md` when done.
 - **Notes for Future Engineers:** Confirm this before T-011 introduces any credential
   handling code or example configuration.
+- **Done (2026-12-20):** the repository's settings, read through the GitHub REST API on 2026-12-20, report GitHub's
+  own secret scanning and push protection both enabled, so a push that contains a known kind of secret is blocked
+  before it lands. Recorded in `CHANGELOG.md`. The scanner-overlap question (GitGuardian beside TruffleHog and
+  gitleaks) is not part of this item and changes nothing here.
 
 ### T-009 — Add Dependabot configuration
 
@@ -200,8 +211,12 @@ infrastructure inventory. Security controls should land before the first collect
   4. In each repository, **Settings → Secrets and variables → Dependabot → New repository secret**:
      `HCW_MAIN_ADMIN_CLIENT_ID` = the Client ID; `HCW_MAIN_ADMIN_PRIVATE_KEY` = the whole `.pem` file. Then delete the
      `.pem`.
-  **Not yet seen on GitHub:** it worked when Dependabot's next weekly `uv` pull request shows the commit "Regenerate
-  requirements*.lock.txt from uv.lock (make lock)" and the seven required checks ran on it by themselves.
+  How to tell it worked: Dependabot's weekly `uv` pull request shows the commit "Regenerate requirements*.lock.txt
+  from uv.lock (make lock)" and the required checks ran on it by themselves. Seen on 2026-12-15 (the next bullet).
+- **Done (2026-12-15), the owner follow-up above:** the App secrets are in place. On Dependabot's pull request
+  [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130), `dependabot-lockfiles.yml` pushed commit
+  `4f590218` "Regenerate requirements*.lock.txt from uv.lock (make lock)", and the required checks ran on it by
+  themselves and passed.
 - **Done (2026-11-04, issue #85):** the checkouts of `publish-core.yml` and `publish-images.yml` set
   `persist-credentials: false` too, so no checkout in any workflow keeps the token (zizmor `artipacked`), and
   `tests/unit/test_workflows.py` checks every workflow. Proven by a manual run of both workflows on the change's branch,
@@ -224,6 +239,8 @@ infrastructure inventory. Security controls should land before the first collect
   Note that `qlty check` fails the build outright when `.qlty/qlty.toml` is absent, so do
   not delete that file to silence findings — configure the plugins instead.
 - **Done (2026-10-10):** `.github/workflows/security.yml` (dependency-review, CodeQL python and javascript-typescript, gitleaks, `pip-audit` on both locks); `.qlty/qlty.toml` enables `ruff` and `bandit` beside `trufflehog`. Scanner overlap (T-008) is left to the owner. **Owner step:** enable the Dependency graph at https://github.com/saulpatinojr/HCW-CloudAssessor_App/settings/security_analysis, otherwise the `dependency-review` job fails with "Dependency review is not supported on this repository" (seen on PR #6).
+- **Done (2026-12-20), the owner step above:** the Dependency graph is on. The `dependency-review` job succeeded on
+  commit `4f590218` (pull request [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130), 2026-12-15).
 
 ### T-011 — Define the Azure credential handling standard
 
@@ -258,11 +275,11 @@ infrastructure inventory. Security controls should land before the first collect
 - **Notes for Future Engineers:** Apply redaction at the serialization boundary, not at
   each call site — a single guarded writer is far easier to audit than scattered redaction
   calls, and it is the difference between a reviewable control and a hope.
+- **Done (2026-10-10):** The core's `redaction.py` (adopted) is the only log writer (`assert_no_visitor_data`, `scrub`); the SDK loggers are silenced; `.gitignore` and `tests/security/test_no_secrets.py` refuse `assessment-output/` and `*.report.json`; subscription ids in `report.json` are hashed in `scope.subscriptions`. The R-006 classification, proposed when this was done, was confirmed by the owner on 2026-12-18 ("client confidential").
 
 ---
 
 ## Phase 3 — Stability Improvements
-- **Done (2026-10-10):** The core's `redaction.py` (adopted) is the only log writer (`assert_no_visitor_data`, `scrub`); the SDK loggers are silenced; `.gitignore` and `tests/security/test_no_secrets.py` refuse `assessment-output/` and `*.report.json`; subscription ids in `report.json` are hashed in `scope.subscriptions`. The R-006 classification, proposed when this was done, was confirmed by the owner on 2026-12-18 ("client confidential").
 
 ### T-013 — Add linting and formatting configuration
 
@@ -304,7 +321,10 @@ infrastructure inventory. Security controls should land before the first collect
 - **Status:** Done
 - **Notes for Future Engineers:** Keep the hook set identical to the CI checks. Hooks that
   diverge from CI cause more confusion than they prevent.
-- **Done (2026-10-10):** `.pre-commit-config.yaml` running ruff, ruff-format and gitleaks, identical to CI; the gitleaks hook revision is `[VERIFY]`.
+- **Done (2026-10-10):** `.pre-commit-config.yaml` running ruff, ruff-format and gitleaks, identical to CI; the gitleaks hook revision was `[VERIFY]` then.
+- **Done (2026-12-20):** the gitleaks hook is pinned to `v8.24.3`, the release `security.yml` runs (checked 2026-10-24,
+  ticket #35), so the `[VERIFY]` note above is out of date. `README.md` ("Contributing and reporting") now gives the
+  one-line install: `uv tool install pre-commit` then `pre-commit install`.
 
 ### T-016 — Add markdown link checking for the governance documents
 
@@ -318,11 +338,11 @@ infrastructure inventory. Security controls should land before the first collect
 - **Notes for Future Engineers:** The wiki is enabled but not yet populated (R-007), so a
   link checker reports wiki links as 404. Exclude the wiki host (as the governance script
   does) until T-030 completes.
+- **Done (2026-10-10):** `scripts/check-docs-governance.py` resolves every relative link in the five root files in CI; the wiki host is excluded until T-030 (no network checker, so no unverified action pin).
 
 ---
 
 ## Phase 4 — Technical Debt
-- **Done (2026-10-10):** `scripts/check-docs-governance.py` resolves every relative link in the five root files in CI; the wiki host is excluded until T-030 (no network checker, so no unverified action pin).
 
 ### T-017 — Complete the issue template set
 
@@ -368,6 +388,7 @@ infrastructure inventory. Security controls should land before the first collect
 - **Status:** Done
 - **Notes for Future Engineers:** This check is what keeps the model from eroding. Without
   it, the four-file structure lasts until the first engineer who finds it inconvenient.
+- **Done (2026-10-10):** `scripts/check-docs-governance.py` in `ci.yml`: markdown only as the five root files, `.github/` platform templates and the engine package README the wheel metadata requires (adopted verbatim).
 
 ---
 
@@ -375,22 +396,25 @@ infrastructure inventory. Security controls should land before the first collect
 
 This phase delivers the assessment itself. The three evaluation spikes are deliberately
 first — their outcome shapes the collector design.
-- **Done (2026-10-10):** `scripts/check-docs-governance.py` in `ci.yml`: markdown only as the five root files, `.github/` platform templates and the engine package README the wheel metadata requires (adopted verbatim).
 
 ### T-020 — Evaluation spike: Quick Review / AzQR integration
 
 - **Priority:** P1
 - **Description:** Issue #1 proposes integrating `saulpatinojr/Azure-AzQR` for quick review
   capability. The integration mode is unspecified.
-- **Dependencies:** R-004 (third-party integration adoption not approved)
+- **Dependencies:** R-004 (third-party integration adoption; resolved 2026-10-25: declined)
 - **Recommended Action:** Timebox a spike assessing which Azure resource types AzQR covers,
   whether it can be invoked as a subprocess or consumed as a library, and its output
   schema. Record findings in the wiki and post the recommendation on issue #1.
-- **Status:** Deferred
+- **Status:** Done
 - **Notes for Future Engineers:** With the scope narrowed to Azure, AzQR is the closest
   existing tool to what this project sets out to do. Run this spike before T-024 — if AzQR
   already produces most of the resource-level review, the data model should be shaped
   around extending its output rather than replacing it.
+- **Done (2026-12-20), declined:** not built and not planned. Issue [#1](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/1) was closed as "not planned" on 2026-10-25
+  with the owner's approval (row A5 in
+  [HCW-HybridCloudWorks#1373](https://github.com/saulpatinojr/HCW-HybridCloudWorks/issues/1373)), and R-004 is
+  resolved the same way. The status is Done because nothing is left to do; no spike was run.
 
 ### T-021 — Evaluation spike: Zero Trust Assessment and Prowler integration
 
@@ -403,11 +427,15 @@ first — their outcome shapes the collector design.
   establish first whether identity-plane assessment is in scope at all. Assess Prowler's
   Azure provider specifically. Record findings in the wiki and post the recommendation on
   issue #2.
-- **Status:** Deferred
+- **Status:** Done
 - **Notes for Future Engineers:** Prowler has a commercial edition alongside its open
   source distribution. Confirm the licensing conclusion from R-004 before writing any code
   against it. Note also that only Prowler's Azure provider is now relevant — taking on a
   multi-cloud dependency for one provider's checks needs justifying.
+- **Done (2026-12-20), declined:** not built and not planned. Issue [#2](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/2) was closed as "not planned" on 2026-10-25
+  with the owner's approval (row A5 in
+  [HCW-HybridCloudWorks#1373](https://github.com/saulpatinojr/HCW-HybridCloudWorks/issues/1373)), and R-004 is
+  resolved the same way. The status is Done because nothing is left to do; no spike was run.
 
 ### T-022 — Evaluation spike: Governance Visualizer integration
 
@@ -418,9 +446,13 @@ first — their outcome shapes the collector design.
 - **Recommended Action:** Timebox a spike assessing whether the accelerator's visualization
   output is reusable directly, or whether only its reporting approach is worth borrowing.
   Record findings in the wiki and post the recommendation on issue #3.
-- **Status:** Deferred
+- **Status:** Done
 - **Notes for Future Engineers:** This is a visualization and reporting concern, not a
   collection concern. It can be deferred behind T-028 without blocking anything.
+- **Done (2026-12-20), declined:** not built and not planned. Issue [#3](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/3) was closed as "not planned" on 2026-10-25
+  with the owner's approval (row A5 in
+  [HCW-HybridCloudWorks#1373](https://github.com/saulpatinojr/HCW-HybridCloudWorks/issues/1373)), and R-004 is
+  resolved the same way. The status is Done because nothing is left to do; no spike was run.
 
 ### T-023 — Author the benchmark criteria catalog
 
@@ -498,12 +530,13 @@ first — their outcome shapes the collector design.
 - **Recommended Action:** Implement management-group and subscription traversal so an
   assessment can be scoped to a subscription, a management group, or a whole tenant.
   Implement the RBAC and Entra ID reads the T-023 Zero Trust criteria require.
-- **Status:** In progress
+- **Status:** In progress (scope half done; identity half is T-033)
 - **Notes for Future Engineers:** Directory reads go through Microsoft Graph, not ARM, with
   their own consent model and permission grants. Confirm during R-002 that Graph
   permissions were included — they are easy to omit from an access request that only
   mentions `Reader`, and their absence will not surface until this item starts.
 - **Done (2026-10-10):** Scope half done: `collectors/scope.py` (`/subscriptions/<guid>` and `/subscriptions/<guid>/resourceGroups/<name>`, no management-group traversal in v1). The identity half (Microsoft Graph and RBAC reads) is deferred to T-033; the identity-posture criteria stay `unknown`.
+- **Checked 2026-12-20:** the scope half is delivered (`src/cloud_assessor_appliance/collectors/scope.py`). The item stays In progress because the identity half (Microsoft Graph and RBAC reads) is not built; it is tracked as T-033. Management-group traversal is not built either; whether v1 needs it is left for the owner to decide.
 
 ### T-028 — Implement scoring and report generation
 
@@ -516,31 +549,35 @@ first — their outcome shapes the collector design.
 - **Status:** Done
 - **Notes for Future Engineers:** Keep scoring weights in configuration rather than in
   code. Weighting is the part clients most often want adjusted per engagement.
+- **Done (2026-10-10):** Adopted scoring and reports; format decided by owner (pane plus markdown, JSON, CSV, zip). The appliance serves them at `/api/assessments/current*` behind the `CA_PUBLIC_RESULTS` gate.
 
 ---
 
 ## Phase 6 — Documentation Improvements
-- **Done (2026-10-10):** Adopted scoring and reports; format decided by owner (pane plus markdown, JSON, CSV, zip). The appliance serves them at `/api/assessments/current*` behind the `CA_PUBLIC_RESULTS` gate.
 
 ### T-029 — Bootstrap the GitHub Wiki
 
 - **Priority:** P1
-- **Description:** The wiki is enabled but empty. The documentation model directs all
-  long-form documentation there, so until it has a `Home` page there is no valid
-  destination for anything the four root files exclude.
+- **Description:** The wiki has only GitHub's default one-line `Home` page (wiki commit
+  `2a67973`, 2026-08-06, which still names the repository's old name). The documentation
+  model directs all long-form documentation there, so until it has a real `Home` page and
+  navigation there is no useful destination for anything the root files exclude.
 - **Dependencies:** R-007 (wiki not writable by automation)
-- **Recommended Action:** Create the `Home` page and a `_Sidebar` navigation page, with the
-  section structure proposed in T-030.
+- **Recommended Action:** Replace the default `Home` page and add a `_Sidebar` navigation
+  page, with the section structure proposed in T-030.
 - **Status:** Blocked
 - **Notes for Future Engineers:** A GitHub wiki has no git remote until its first page is
-  created through the web UI. That first page must be created manually; everything after it
-  can be pushed to `Work-Complete_Cloud_Assessment.wiki.git`.
+  created through the web UI. That step is done (the default `Home` page exists), so pages
+  can now be pushed from a session on the owner's own computer (a cloud session is refused,
+  R-007) to `HCW-CloudAssessor_App.wiki.git` (the address the wiki had under the repository's
+  old name, `Work-Complete_Cloud_Assessment.wiki.git`, is out of date).
 
 ### T-030 — Create the proposed wiki page set
 
 - **Priority:** P2
-- **Description:** No wiki pages exist. The following pages are proposed to hold content
-  that is excluded from the four root markdown files.
+- **Description:** The wiki holds only GitHub's default `Home` page (wiki commit `2a67973`;
+  replacing it is T-029). The pages below are proposed to hold content that is excluded
+  from the root markdown files; none of them exists yet.
 
   | Wiki page | Content | Fed by |
   |-----------|---------|--------|
@@ -549,7 +586,7 @@ first — their outcome shapes the collector design.
   | `Architecture-Overview` | Component design, collector and scoring boundaries | T-024 |
   | `Benchmark-Criteria` | Framework mapping, criteria schema, attribution notices | T-023, R-005 |
   | `Azure-Access-Requirements` | Read-only role assignments, Graph permissions, federation setup | T-011, R-002 |
-  | `Integration-Evaluations` | Spike findings for AzQR, ZTA, Prowler, Governance Visualizer | T-020, T-021, T-022 |
+  | `Integration-Evaluations` | Spike findings for AzQR, ZTA, Prowler, Governance Visualizer (the spikes were declined on 2026-10-25, so this page only records why) | T-020, T-021, T-022 |
   | `Development-Guide` | Local setup, running tests, fixture conventions | T-013, T-014 |
   | `Data-Handling` | Output classification, retention, redaction rules | R-006, T-012 |
   | `Runbook-Assessment-Run` | Executing an assessment and interpreting results | T-028 |
