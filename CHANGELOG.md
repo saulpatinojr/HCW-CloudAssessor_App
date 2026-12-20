@@ -24,6 +24,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The owner's decisions of 2026-12-20 are recorded, and qlty now runs in CI** (`REVIEW.md` R-002, R-007, R-008;
+  `TODO.md` T-006, T-010, T-027, T-029, T-030). Nothing the appliance or the engine does has changed.
+  - **qlty is kept and connected (R-008).** A new `qlty` job in `.github/workflows/ci.yml` runs the qlty CLI (a
+    code-quality tool) with `.qlty/qlty.toml` on every pull request, so its result is readable in the job's log. It
+    installs one pinned release, 0.682.1, and checks its SHA-256 digest first. On a pull request it checks only what the
+    pull request changed and fails on a new finding; on a push to `main` or a manual run it checks every file and prints
+    every finding without failing. It is not a required check. `.qlty/qlty.toml` now has bandit skip the test folders
+    (nearly all of its findings there were `assert` lines); the 11 findings left are listed in `TODO.md` T-010.
+    Connecting Qlty Cloud (the qlty website) is the owner's step, written in R-008. The old Qlty Cloud status had
+    stopped appearing on commits.
+  - **The GitHub Wiki is retired (R-007).** Long-form documentation for this App is on the HCW documentation site,
+    https://docs.hybridcloudworks.com/apps/cloud-assessor/, which is written in the `docs/` folder of the website
+    repository. `CLAUDE.md`, `README.md`, `.github/CONTRIBUTING.md`, the pull request template,
+    `scripts/check-docs-governance.py` (its message now names the site; the check itself is unchanged; the unused
+    wiki-host setting is removed) and a note at the top of `REFACTOR_APP.md` point there. T-029 is withdrawn and T-030
+    is re-pointed to the site's pages. Switching the Wikis feature off in the repository settings is an owner step.
+  - **`dependency-review` becomes a required check (T-006).** It is added to `REQUIRED_CHECKS` in
+    `.github/workflows/repository-admin.yml` and to the list its test pins, so the file matches the ruleset once the
+    owner adds the check to the "Protect main" ruleset (a cloud session cannot change a ruleset). `pip-audit` follows
+    later; T-006 says when.
+  - **R-002 (Azure test access) stays open**, and **T-027 is deferred:** version 1 has no management-group
+    traversal.
+  - **`REVIEW.md`:** open blockers go from 3 to 1 (R-002).
+
 - **The backlog is brought up to date, and two security settings are now on record** (2026-12-20). Documents only;
   nothing the software does has changed. Checked through the GitHub API on 2026-12-20:
   - **GitHub's own secret scanning and push protection are on** (`TODO.md` T-008). Push protection blocks a push that

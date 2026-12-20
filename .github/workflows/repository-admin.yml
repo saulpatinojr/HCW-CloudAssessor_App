@@ -62,8 +62,9 @@ jobs:
           ALLOW_WEAKENING: ${{ inputs.allow_weakening }}
           # Must equal the required checks of the live "Protect main" ruleset, and every name must be a job name in
           # ci.yml or security.yml. tests/unit/test_repository_admin_required_checks.py pins both.
-          # Change the live ruleset and this list together.
-          REQUIRED_CHECKS: '["lint","test","boundary","catalog-check","secret-scan","image","terraform"]'
+          # Change the live ruleset and this list together. dependency-review was added on 2026-12-20 by owner
+          # decision (TODO.md T-006); a protect-main run with apply adds it to the live ruleset.
+          REQUIRED_CHECKS: '["lint","test","boundary","catalog-check","secret-scan","image","terraform","dependency-review"]'
           KEEP_REGEX: '^(main|master|develop|gh-pages|release/.*)$'
         run: |
           set -euo pipefail

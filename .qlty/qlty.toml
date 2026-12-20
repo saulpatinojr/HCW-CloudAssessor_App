@@ -63,9 +63,12 @@ default = true
 
 [[plugin]]
 name = "trufflehog"
+# Pinned to the version qlty 0.682.1 installs by default (checked 2026-12-20); move with the qlty CLI in ci.yml.
+version = "3.97.4"
 
 # T-010: linters for the Python stack beside the secret scanner. ruff reads ruff.toml; bandit runs on the application
-# and the engine. R-008 (the Cloud-side `qlty check` fault) is unaffected by this file and stays open.
+# and the engine. The `qlty` job in .github/workflows/ci.yml runs the CLI with this file (R-008, owner decision
+# 2026-12-20: keep qlty and connect it); Qlty Cloud reads the same file once the owner connects the project.
 [[plugin]]
 name = "ruff"
 # Same ruff as uv.lock. Without a version qlty runs its own default (0.14.6),
@@ -76,3 +79,11 @@ version = "0.17.4"
 
 [[plugin]]
 name = "bandit"
+# Pinned to the version qlty 0.682.1 installs by default (checked 2026-12-20); move with the qlty CLI in ci.yml.
+version = "1.9.2"
+
+# bandit's B101 ("use of assert") is how pytest tests are written: on 2026-12-20, 1,249 of bandit's 1,260 findings
+# were in the test folders, nearly all of them asserts. ruff and trufflehog still read the tests; only bandit skips them.
+[[exclude]]
+plugins = ["bandit"]
+file_patterns = ["tests/**", "packages/*/tests/**"]

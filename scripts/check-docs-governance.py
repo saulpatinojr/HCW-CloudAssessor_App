@@ -4,8 +4,12 @@
 Markdown is allowed only as the five root files, CLAUDE.md, the community-health files and platform templates under
 .github/ (SECURITY, CONTRIBUTING, CODE_OF_CONDUCT, the pull request template), and the package
 README that the cloud-assessor-core wheel metadata requires (adopted verbatim from the AddOn;
-`readme = "README.md"`). Relative links inside the five root files must resolve (T-016; the wiki host is
-excluded until T-030). Exits non-zero otherwise.
+`readme = "README.md"`). Relative links inside the five root files must resolve (T-016). Exits non-zero otherwise.
+
+Everything else is documentation, and it goes on the HCW documentation site (https://docs.hybridcloudworks.com/apps/
+cloud-assessor/), written in the `docs/apps/cloud-assessor/` folder of the website repository
+saulpatinojr/HCW-HybridCloudWorks (owner decision 2026-12-20). The GitHub Wiki is retired, and this repository never
+has a `docs/` folder.
 
 uv run python scripts/check-docs-governance.py            # validate (CI)
 uv run python scripts/check-docs-governance.py --root DIR # validate another tree (tests)
@@ -34,7 +38,7 @@ ALLOWED = {
     "packages/cloud-assessor-core/README.md",
 }
 ALLOWED_PREFIXES = (".github/ISSUE_TEMPLATE/",)
-EXCLUDED_HOSTS = ("github.com/saulpatinojr/HCW-CloudAssessor_App/wiki",)
+DOCS_SITE = "https://docs.hybridcloudworks.com/apps/cloud-assessor/"
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
@@ -62,12 +66,13 @@ def check(root: Path) -> list[str]:
             if rel in ROOT_FILES or rel in ALLOWED or rel.startswith(ALLOWED_PREFIXES):
                 continue
             problems.append(
-                f"{rel}: markdown outside the five-file model; move it to the wiki (see README.md 'Documentation')"
+                f"{rel}: markdown outside the five-file model; move it to the documentation site ({DOCS_SITE}), "
+                "written in the website repository's docs/ folder (see README.md 'Documentation')"
             )
     for name in ROOT_FILES:
         path = root / name
         if not path.is_file():
-            if name != "REFACTOR_APP.md":  # retired at v0.1.0 (moves to the wiki page Implementation-Plan)
+            if name != "REFACTOR_APP.md":  # the plan may be retired; its decisions are on the site's Decision log
                 problems.append(f"{name}: missing root document")
             continue
         for target in LINK.findall(path.read_text(encoding="utf-8")):

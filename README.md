@@ -48,7 +48,8 @@ Limitations and verification results are recorded per change in [CHANGELOG.md](C
 | Azure Well-Architected Framework — Cost Optimization pillar | Cost-focused architectural review criteria |
 | Zero Trust security principles | Identity, device, network, and workload security posture |
 
-Two editions share one engine and one pane (ADR-0028, recorded in the AddOn repository until the wiki exists):
+Two editions share one engine and one pane (ADR-0028, recorded in the AddOn repository; this App's own decisions are on the Decision log
+page of the [documentation site](https://docs.hybridcloudworks.com/apps/cloud-assessor/)):
 
 | Edition | Repository | How it reads Azure | Image |
 |---|---|---|---|
@@ -592,13 +593,16 @@ single purpose:
 | [CHANGELOG.md](CHANGELOG.md) | Completed work only |
 | [REVIEW.md](REVIEW.md) | Blockers that require a human decision or external input |
 | [TODO.md](TODO.md) | The authoritative engineering backlog |
-| [REFACTOR_APP.md](REFACTOR_APP.md) | The implementation plan, superseded section by section as work lands in `CHANGELOG.md`; moves to the wiki page `Implementation-Plan` once the wiki can be written (R-007; the first release, v0.2.0, has already been cut) |
+| [REFACTOR_APP.md](REFACTOR_APP.md) | The implementation plan, superseded section by section as work lands in `CHANGELOG.md`; kept as the record of the plan, while its decisions are on the documentation site's Decision log page |
 
-All other documentation — architecture, design, ADRs, roadmaps, runbooks, troubleshooting guides, research, and
-knowledge transfer material — belongs in the
-[GitHub Wiki](https://github.com/saulpatinojr/HCW-CloudAssessor_App/wiki). The wiki is enabled but not yet populated
-(REVIEW.md R-007); proposed pages are listed in the Phase 6 section of [TODO.md](TODO.md). `scripts/check-docs-governance.py`
-enforces the model in CI (T-019). It allow-lists these exceptions: `CLAUDE.md`, the working agreement for AI coding
+All other documentation — architecture, design, decision records, roadmaps, runbooks, troubleshooting guides,
+research, and knowledge transfer material — goes on the HCW documentation site, in its Cloud Assessor App section:
+**<https://docs.hybridcloudworks.com/apps/cloud-assessor/>**. That site is built from the `docs/` folder of the website
+repository, [`saulpatinojr/HCW-HybridCloudWorks`](https://github.com/saulpatinojr/HCW-HybridCloudWorks), so a change
+to those pages is a pull request there (folder `docs/apps/cloud-assessor/`), never a `docs/` folder here. The section
+has these pages: Overview, Assessment scope, Architecture overview, Azure access requirements, Data handling,
+Development guide and Decision log. The GitHub Wiki is retired (owner decision 2026-12-20, `REVIEW.md` R-007).
+`scripts/check-docs-governance.py` enforces the model in CI (T-019). It allow-lists these exceptions: `CLAUDE.md`, the working agreement for AI coding
 agents; the community files GitHub reads from `.github/` (`SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, the
 pull request template); and `packages/cloud-assessor-core/README.md`, which the engine's wheel metadata requires and
 which is adopted verbatim from the lab edition.
@@ -607,12 +611,13 @@ which is adopted verbatim from the lab edition.
 
 - **Documentation destination is determined by content, not filename.** Repository purpose goes in `README.md`;
   completed work in `CHANGELOG.md`; human-resolvable blockers in `REVIEW.md`; all actionable engineering work in
-  `TODO.md`; the plan in `REFACTOR_APP.md` until it moves to the wiki (R-007); everything else in the wiki.
+  `TODO.md`; the plan in `REFACTOR_APP.md`; everything else on the documentation site
+  (<https://docs.hybridcloudworks.com/apps/cloud-assessor/>).
 - **No documentation in dot-prefixed folders.** `.github/`, `.vscode/`, and similar directories hold tool and
   platform configuration only. The sole exceptions are markdown files the platform itself requires, such as the pull
   request template, `SECURITY.md`, `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md`. Issue templates are YAML forms.
-- **No non-root README files.** A `README.md` outside the repository root is documentation and belongs in the wiki
-  (the engine package's README is the allow-listed exception above).
+- **No non-root README files.** A `README.md` outside the repository root is documentation and belongs on the
+  documentation site (the engine package's README is the allow-listed exception above).
 - **There must never be competing sources of truth.** Before adding a document, check whether an existing one already
   owns that content.
 - **Issues** are opened with the forms in `.github/ISSUE_TEMPLATE` and are used for bugs, feature and integration

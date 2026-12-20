@@ -46,6 +46,9 @@ STEP_NAME = "Run the chosen task"
 # order the ruleset lists them. CHANGING THE LIVE RULESET AND THIS LIST MUST HAPPEN TOGETHER: add or remove a
 # check in the ruleset, in `REQUIRED_CHECKS` of repository-admin.yml and here, in one pull request.
 # Otherwise the next `protect-main` run undoes (or never applies) the change.
+# `dependency-review` was added by owner decision on 2026-12-20 (TODO.md T-006). Until the owner adds it to the live
+# ruleset (by hand, or with a `protect-main` run with apply), the live ruleset has the first seven only, and a dry run
+# of `protect-main` lists `dependency-review` as the one check it would add.
 EXPECTED_REQUIRED_CHECKS = [
     "lint",
     "test",
@@ -54,6 +57,7 @@ EXPECTED_REQUIRED_CHECKS = [
     "secret-scan",
     "image",
     "terraform",
+    "dependency-review",
 ]
 
 # The live rulesets (read 2026-10-25, ids 25778318 and 25778332) as the payload builders of repository-admin.yml

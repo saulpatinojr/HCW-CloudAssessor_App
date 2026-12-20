@@ -1,6 +1,7 @@
 """Each repository script exits non-zero on a deliberately broken input (REFACTOR_APP.md 7.15)."""
 
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,11 @@ def test_check_docs_governance_passes_here_and_fails_on_a_stray_markdown(tmp_pat
     (tree / "docs").mkdir()
     (tree / "docs" / "design.md").write_text("# stray\n", encoding="utf-8")
     bad = _run(sys.executable, str(SCRIPTS / "check-docs-governance.py"), "--root", str(tree))
-    assert bad.returncode == 1 and "docs/design.md" in bad.stderr and "wiki" in bad.stderr
+    assert bad.returncode == 1 and "docs/design.md" in bad.stderr
+    # The script names its own destination; read it from the script rather than repeating the address here.
+    docs_site = runpy.run_path(str(SCRIPTS / "check-docs-governance.py"))["DOCS_SITE"]
+    assert f"move it to the documentation site ({docs_site})" in bad.stderr
+    assert "wiki" not in bad.stderr
     assert "five-file model" in bad.stderr
     (tree / "docs" / "design.md").unlink()
     (tree / "README.md").write_text("[broken](nope.md)\n", encoding="utf-8")
