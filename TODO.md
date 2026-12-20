@@ -575,8 +575,9 @@ first — their outcome shapes the collector design.
 ### T-030 — Create the proposed wiki page set
 
 - **Priority:** P2
-- **Description:** No wiki pages exist. The following pages are proposed to hold content
-  that is excluded from the four root markdown files.
+- **Description:** The wiki holds only GitHub's default `Home` page (wiki commit `2a67973`;
+  replacing it is T-029). The pages below are proposed to hold content that is excluded
+  from the root markdown files; none of them exists yet.
 
   | Wiki page | Content | Fed by |
   |-----------|---------|--------|
@@ -585,7 +586,7 @@ first — their outcome shapes the collector design.
   | `Architecture-Overview` | Component design, collector and scoring boundaries | T-024 |
   | `Benchmark-Criteria` | Framework mapping, criteria schema, attribution notices | T-023, R-005 |
   | `Azure-Access-Requirements` | Read-only role assignments, Graph permissions, federation setup | T-011, R-002 |
-  | `Integration-Evaluations` | Spike findings for AzQR, ZTA, Prowler, Governance Visualizer | T-020, T-021, T-022 |
+  | `Integration-Evaluations` | Spike findings for AzQR, ZTA, Prowler, Governance Visualizer (the spikes were declined on 2026-10-25, so this page only records why) | T-020, T-021, T-022 |
   | `Development-Guide` | Local setup, running tests, fixture conventions | T-013, T-014 |
   | `Data-Handling` | Output classification, retention, redaction rules | R-006, T-012 |
   | `Runbook-Assessment-Run` | Executing an assessment and interpreting results | T-028 |
