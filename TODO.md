@@ -110,23 +110,23 @@ working CI signal.
 - **Notes for Future Engineers:** Keep the workflow name and job names stable from the
   start — T-006 references them as required status checks, and renaming them silently
   drops the protection.
-- **Done (2026-10-10):** `.github/workflows/ci.yml`: lint, test (85 percent gate), catalog-check, boundary, terraform, image jobs; every action SHA-pinned, `permissions: contents: read`, `ubuntu-26.04`. Required checks for T-006 are the `ci` and `security` jobs, never `qlty check` (R-008).
+- **Done (2026-10-10):** `.github/workflows/ci.yml`: lint, test (85 percent gate), catalog-check, boundary, terraform, image jobs; every action SHA-pinned, `permissions: contents: read`, `ubuntu-26.04`. Required checks for T-006 are the `ci` and `security` jobs. (This line used to add "never `qlty check`". Since the owner's decision of 2026-12-20 on R-008, qlty runs as the `qlty` job in `ci.yml`; it is not a required check for now and may be made one later, see T-006.)
 
 ### T-006 — Enable branch protection and required status checks on `main`
 
 - **Priority:** P1
 - **Description:** `main` is the default branch and has no protection configured, so it can
   be pushed to directly and merged into without review or a passing build.
-- **Dependencies:** T-005, R-008 (`qlty check` errors Cloud-side)
+- **Dependencies:** T-005, R-008 (resolved 2026-12-20: qlty is kept and connected; its `qlty` CI job is not required for now)
 - **Recommended Action:** Require a pull request before merging, require the CI checks from
   T-005 to pass, require branches to be up to date, and block force pushes and deletion.
 - **Status:** Done
-- **Ready (2026-10-10):** the checks to require are the `ci` workflow's `lint`, `test`, `catalog-check`, `boundary`, `terraform` and `image` jobs and the `security` workflow's `dependency-review`, `codeql`, `secret-scan` and `pip-audit` jobs; never `qlty check` (R-008).
+- **Ready (2026-10-10):** the checks to require are the `ci` workflow's `lint`, `test`, `catalog-check`, `boundary`, `terraform` and `image` jobs and the `security` workflow's `dependency-review`, `codeql`, `secret-scan` and `pip-audit` jobs. (This line used to add "never `qlty check`" because of R-008; R-008 is resolved, see the 2026-12-20 notes below.)
 - **Notes for Future Engineers:** This is a repository settings change, not a file change,
   so it will not appear in any diff. Record that it was done in `CHANGELOG.md` so the next
-  engineer does not have to check the settings page to find out. Do not add `qlty check` to
-  the required set until R-008 is resolved — it currently errors on every commit and would
-  block all merges.
+  engineer does not have to check the settings page to find out. The `qlty` job in `ci.yml`
+  (added 2026-12-20, R-008) is not required yet: its full run still reports 11 findings
+  (T-010). Make it required only once those are dealt with and it has run cleanly for a while.
 - **Done (2026-12-20):** checked through the GitHub API on 2026-12-20. The ruleset `Protect main` (id 25778318, last
   changed 2026-12-16) is active. A ruleset is the repository's list of merge rules. It requires a pull request,
   resolved review conversations, and the checks `lint`, `test`, `boundary`, `catalog-check`, `secret-scan`, `image`
@@ -134,6 +134,31 @@ working CI signal.
   is active too. Two differences from the plan above, both deliberate: `dependency-review`, `pip-audit` and `codeql`
   are not required checks, and "require branches to be up to date before merging" is off, which matches the owner's
   decision of 2026-12-15 for the website repository. Recorded in `CHANGELOG.md`.
+- **Owner decision (2026-12-20): add `dependency-review` to the required checks now; `pip-audit` later.**
+  - **Today's required checks**, read from the ruleset on 2026-12-20: `lint`, `test`, `boundary`, `catalog-check`,
+    `secret-scan`, `image` and `terraform`.
+  - **The check's name** is `dependency-review`: the job of that id in `.github/workflows/security.yml` (it has no
+    `name:` of its own, so the job id is the check name). It runs on pull requests only (`if: github.event_name ==
+    'pull_request'`), so on a push to `main` it shows as "skipped". That is fine for a required check: rulesets check
+    pull requests, and the job always runs there.
+  - **In this repository** (done 2026-12-20): `dependency-review` is added to `REQUIRED_CHECKS` in
+    `.github/workflows/repository-admin.yml` and to `EXPECTED_REQUIRED_CHECKS` in
+    `tests/unit/test_repository_admin_required_checks.py`. Those two lists are the record of what the ruleset should
+    say, and they must change together with it; otherwise the next `protect-main` run would see the live ruleset and
+    the file disagree.
+  - **Owner step (not done yet; a cloud session cannot change a ruleset):** add `dependency-review` to the "Protect
+    main" ruleset (id 25778318), https://github.com/saulpatinojr/HCW-CloudAssessor_App/rules/25778318: under
+    **Require status checks to pass**, choose **Add checks**, type `dependency-review`, pick it, and save. Change
+    nothing else. Another way, once this change is merged: run the `repository-admin` workflow with task
+    `protect-main`, first without **apply** (its dry run should list `dependency-review` as the one check it would
+    add), then again with **apply** ticked. Afterwards, read the ruleset back (bash:
+    `gh api repos/saulpatinojr/HCW-CloudAssessor_App/rulesets/25778318 --jq '.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context'`);
+    it should print the seven checks above and `dependency-review`.
+  - **When `pip-audit` should follow:** once it has passed on every pull request and every weekly run for a few weeks
+    (pick a date about a month after `dependency-review` is added), and only while it checks just the two runtime
+    lockfiles it checks today. It is left out for now because it fails whenever a new advisory is published for a
+    package already in the lock, even on a pull request that changed nothing, so making it required at once could
+    block unrelated work. Add it the same way: the ruleset, `REQUIRED_CHECKS` and `EXPECTED_REQUIRED_CHECKS` together.
 
 ---
 
@@ -149,7 +174,8 @@ infrastructure inventory. Security controls should land before the first collect
   vulnerability in a tool that reads cloud infrastructure.
 - **Dependencies:** None
 - **Recommended Action:** Add a minimal `.github/SECURITY.md` with supported versions and a
-  private reporting contact. Keep it short and link to the wiki for anything longer.
+  private reporting contact. Keep it short and link to the documentation site
+  (https://docs.hybridcloudworks.com/apps/cloud-assessor/) for anything longer.
 - **Status:** Done
 - **Notes for Future Engineers:** `.github/SECURITY.md` is a platform-recognized exception
   to the no-documentation-in-dot-folders rule. Keep it minimal so it stays an exception.
@@ -239,6 +265,23 @@ infrastructure inventory. Security controls should land before the first collect
   Note that `qlty check` fails the build outright when `.qlty/qlty.toml` is absent, so do
   not delete that file to silence findings — configure the plugins instead.
 - **Done (2026-10-10):** `.github/workflows/security.yml` (dependency-review, CodeQL python and javascript-typescript, gitleaks, `pip-audit` on both locks); `.qlty/qlty.toml` enables `ruff` and `bandit` beside `trufflehog`. Scanner overlap (T-008) is left to the owner. **Owner step:** enable the Dependency graph at https://github.com/saulpatinojr/HCW-CloudAssessor_App/settings/security_analysis, otherwise the `dependency-review` job fails with "Dependency review is not supported on this repository" (seen on PR #6).
+- **Done (2026-12-20), qlty in CI (owner decision on R-008: keep qlty and connect it):** a new `qlty` job in
+  `.github/workflows/ci.yml` installs a pinned qlty CLI (0.682.1, SHA-256 checked) and runs it with
+  `.qlty/qlty.toml`: on a pull request only the changed lines (`--upstream`), failing on a new finding; on a push to
+  `main` and on a manual run every file (`--all`), printing every finding without failing (`--no-fail`). It is not a
+  required check. `.qlty/qlty.toml` now has bandit skip the test folders (1,249 of its 1,260 findings were there,
+  nearly all `assert` lines). Connecting Qlty Cloud is the owner's step, in R-008.
+- **Not started: triage the 11 findings the full qlty run still reports** (2026-12-20, all bandit). For each, fix it
+  or add an inline `# nosec` comment with the reason, then drop `--no-fail` from the push run:
+  - `packages/cloud-assessor-core/src/cloud_assessor_core/evaluate/evaluators.py` lines 111, 132, 149, 166, 213,
+    236, 264 and 270: B101, `assert` in engine code (Python drops asserts when run with `-O`). An engine change, so it
+    is made here and reaches the lab edition at the next release.
+  - `src/cloud_assessor_appliance/__main__.py` line 29: B104, listening on every network interface (expected inside
+    a container; probably a `# nosec` with that reason).
+  - `src/cloud_assessor_appliance/config.py` line 98: B105, "possible hardcoded password" for an empty string
+    (likely a false alarm).
+  - `src/cloud_assessor_appliance/security/entra.py` line 146: B310, `urlopen` without a scheme check (check that only
+    `https://` addresses can reach it).
 - **Done (2026-12-20), the owner step above:** the Dependency graph is on. The `dependency-review` job succeeded on
   commit `4f590218` (pull request [#130](https://github.com/saulpatinojr/HCW-CloudAssessor_App/pull/130), 2026-12-15).
 
@@ -252,7 +295,8 @@ infrastructure inventory. Security controls should land before the first collect
 - **Recommended Action:** Standardize on workload identity federation for CI and on
   `DefaultAzureCredential` for local runs, so no client secret is ever stored. Prohibit
   credential values in configuration files, forbid logging of credential material, and
-  document the required read-only role assignments in the wiki.
+  document the required read-only role assignments on the documentation site's Azure access
+  requirements page (https://docs.hybridcloudworks.com/apps/cloud-assessor/).
 - **Status:** Done
 - **Notes for Future Engineers:** Azure splits the reads this assessment needs across two
   planes with separate permissions: ARM resource reads under `Reader`, and cost data under
@@ -330,15 +374,15 @@ infrastructure inventory. Security controls should land before the first collect
 
 - **Priority:** P3
 - **Description:** `README.md`, `CHANGELOG.md`, `REVIEW.md`, and `TODO.md` cross-link to
-  each other and to the wiki. Nothing verifies those links stay valid.
+  each other and to the documentation site. Nothing verifies those links stay valid.
 - **Dependencies:** T-005
 - **Recommended Action:** Add a link-checking job to CI covering the four root markdown
-  files. Allow the wiki links to be checked leniently until T-029 populates the wiki.
+  files. (This used to say the wiki links should be checked leniently; the wiki is retired.)
 - **Status:** Done
-- **Notes for Future Engineers:** The wiki is enabled but not yet populated (R-007), so a
-  link checker reports wiki links as 404. Exclude the wiki host (as the governance script
-  does) until T-030 completes.
-- **Done (2026-10-10):** `scripts/check-docs-governance.py` resolves every relative link in the five root files in CI; the wiki host is excluded until T-030 (no network checker, so no unverified action pin).
+- **Notes for Future Engineers:** The wiki is retired (R-007, owner decision 2026-12-20), and
+  links to the documentation site are absolute `https://` links, which the governance script
+  does not fetch.
+- **Done (2026-10-10):** `scripts/check-docs-governance.py` resolves every relative link in the five root files in CI (no network checker, so no unverified action pin). Its unused wiki-host exclusion was removed on 2026-12-20.
 
 ---
 
@@ -405,7 +449,8 @@ first — their outcome shapes the collector design.
 - **Dependencies:** R-004 (third-party integration adoption; resolved 2026-10-25: declined)
 - **Recommended Action:** Timebox a spike assessing which Azure resource types AzQR covers,
   whether it can be invoked as a subprocess or consumed as a library, and its output
-  schema. Record findings in the wiki and post the recommendation on issue #1.
+  schema. Record findings on the documentation site's Decision log page (this said the wiki
+  until 2026-12-20) and post the recommendation on issue #1.
 - **Status:** Done
 - **Notes for Future Engineers:** With the scope narrowed to Azure, AzQR is the closest
   existing tool to what this project sets out to do. Run this spike before T-024 — if AzQR
@@ -425,8 +470,8 @@ first — their outcome shapes the collector design.
 - **Recommended Action:** Timebox a spike comparing the two against the Azure scope.
   `zerotrustassessment` targets Entra ID and Microsoft 365 rather than Azure resources, so
   establish first whether identity-plane assessment is in scope at all. Assess Prowler's
-  Azure provider specifically. Record findings in the wiki and post the recommendation on
-  issue #2.
+  Azure provider specifically. Record findings on the documentation site's Decision log page
+  (this said the wiki until 2026-12-20) and post the recommendation on issue #2.
 - **Status:** Done
 - **Notes for Future Engineers:** Prowler has a commercial edition alongside its open
   source distribution. Confirm the licensing conclusion from R-004 before writing any code
@@ -445,7 +490,8 @@ first — their outcome shapes the collector design.
 - **Dependencies:** R-004
 - **Recommended Action:** Timebox a spike assessing whether the accelerator's visualization
   output is reusable directly, or whether only its reporting approach is worth borrowing.
-  Record findings in the wiki and post the recommendation on issue #3.
+  Record findings on the documentation site's Decision log page (this said the wiki until
+  2026-12-20) and post the recommendation on issue #3.
 - **Status:** Done
 - **Notes for Future Engineers:** This is a visualization and reporting concern, not a
   collection concern. It can be deferred behind T-028 without blocking anything.
@@ -530,13 +576,18 @@ first — their outcome shapes the collector design.
 - **Recommended Action:** Implement management-group and subscription traversal so an
   assessment can be scoped to a subscription, a management group, or a whole tenant.
   Implement the RBAC and Entra ID reads the T-023 Zero Trust criteria require.
-- **Status:** In progress (scope half done; identity half is T-033)
+- **Status:** Deferred (owner decision 2026-12-20): the scope half is done; management-group traversal is not
+  built in v1 (won't do for v1); the identity half is tracked as T-033
 - **Notes for Future Engineers:** Directory reads go through Microsoft Graph, not ARM, with
   their own consent model and permission grants. Confirm during R-002 that Graph
   permissions were included — they are easy to omit from an access request that only
   mentions `Reader`, and their absence will not surface until this item starts.
 - **Done (2026-10-10):** Scope half done: `collectors/scope.py` (`/subscriptions/<guid>` and `/subscriptions/<guid>/resourceGroups/<name>`, no management-group traversal in v1). The identity half (Microsoft Graph and RBAC reads) is deferred to T-033; the identity-posture criteria stay `unknown`.
-- **Checked 2026-12-20:** the scope half is delivered (`src/cloud_assessor_appliance/collectors/scope.py`). The item stays In progress because the identity half (Microsoft Graph and RBAC reads) is not built; it is tracked as T-033. Management-group traversal is not built either; whether v1 needs it is left for the owner to decide.
+- **Checked 2026-12-20:** the scope half is delivered (`src/cloud_assessor_appliance/collectors/scope.py`). The item stays In progress because the identity half (Microsoft Graph and RBAC reads) is not built; it is tracked as T-033. Management-group traversal is not built either.
+- **Owner decision (2026-12-20): no management-group traversal in v1.** Version 1 assesses a subscription or a
+  resource group, as `collectors/scope.py` does today; traversing a management group (or a whole tenant) is won't-do
+  for v1 and deferred to a later version. With the identity half tracked as T-033, nothing is left to do on this
+  item for v1, so its status is Deferred. Reopen it only if the owner asks for management-group scope.
 
 ### T-028 — Implement scoring and report generation
 
@@ -557,6 +608,10 @@ first — their outcome shapes the collector design.
 
 ### T-029 — Bootstrap the GitHub Wiki
 
+**Withdrawn (owner decision 2026-12-20).** The wiki is retired (R-007), so there is nothing to bootstrap. Long-form
+documentation goes on the documentation site instead, https://docs.hybridcloudworks.com/apps/cloud-assessor/ (T-030).
+The text below is kept as the record.
+
 - **Priority:** P1
 - **Description:** The wiki has only GitHub's default one-line `Home` page (wiki commit
   `2a67973`, 2026-08-06, which still names the repository's old name). The documentation
@@ -565,14 +620,35 @@ first — their outcome shapes the collector design.
 - **Dependencies:** R-007 (wiki not writable by automation)
 - **Recommended Action:** Replace the default `Home` page and add a `_Sidebar` navigation
   page, with the section structure proposed in T-030.
-- **Status:** Blocked
+- **Status:** Done (withdrawn 2026-12-20, owner decision: the wiki is retired; nothing left to do)
 - **Notes for Future Engineers:** A GitHub wiki has no git remote until its first page is
   created through the web UI. That step is done (the default `Home` page exists), so pages
   can now be pushed from a session on the owner's own computer (a cloud session is refused,
   R-007) to `HCW-CloudAssessor_App.wiki.git` (the address the wiki had under the repository's
   old name, `Work-Complete_Cloud_Assessment.wiki.git`, is out of date).
 
-### T-030 — Create the proposed wiki page set
+### T-030 — Create the documentation page set (on the documentation site, no longer the wiki)
+
+**Re-pointed (owner decision 2026-12-20).** The pages go on the HCW documentation site, in its Cloud Assessor App
+section, https://docs.hybridcloudworks.com/apps/cloud-assessor/, written in the `docs/apps/cloud-assessor/` folder of
+the website repository `saulpatinojr/HCW-HybridCloudWorks`. The page set there:
+
+| Page on the documentation site | Was the wiki page | Content |
+|---|---|---|
+| Overview (the section's index page) | `Home` | What the App is, how it relates to the lab edition, navigation |
+| Assessment scope | `Assessment-Scope` | Deliverable format, consumers, cadence (R-001) |
+| Architecture overview | `Architecture-Overview` | Component design, collector and scoring boundaries |
+| Azure access requirements | `Azure-Access-Requirements` | Role assignments, managed identity, Graph permissions (R-002, T-011) |
+| Data handling | `Data-Handling` | Output classification, retention, redaction (R-006, T-012) |
+| Development guide | `Development-Guide` | Local setup, running tests, fixture conventions |
+| Decision log | `Decision-Log` and `Integration-Evaluations` | Decisions, including why the integration spikes were declined (R-004) |
+
+`Benchmark-Criteria` and `Runbook-Assessment-Run` from the old list have no page yet; the criteria are described by
+the engine's catalog, and the run steps are in `README.md`. Add either page on the site if it is needed.
+
+- **Done (2026-12-20):** the pages above are written on the documentation site, under
+  https://docs.hybridcloudworks.com/apps/cloud-assessor/ (pull request in `saulpatinojr/HCW-HybridCloudWorks`), and
+  `README.md` ("Documentation") links the section. The text below is kept as the record of the old wiki plan.
 
 - **Priority:** P2
 - **Description:** The wiki holds only GitHub's default `Home` page (wiki commit `2a67973`;
@@ -592,13 +668,13 @@ first — their outcome shapes the collector design.
   | `Runbook-Assessment-Run` | Executing an assessment and interpreting results | T-028 |
   | `Decision-Log` | Architecture decision records | R-001, R-004 |
 
-- **Dependencies:** T-029
+- **Dependencies:** T-029 (withdrawn 2026-12-20)
 - **Recommended Action:** Create the pages above as each source item completes. Do not
   create empty placeholder pages — an empty wiki page is worse than a missing one, because
   it looks like documentation that exists.
-- **Status:** Blocked
-- **Notes for Future Engineers:** When a page is created, add its link to the relevant
-  section of `README.md` so the wiki stays reachable from the repository.
+- **Status:** Done (2026-12-20, owner decision: the page set lives on the documentation site)
+- **Notes for Future Engineers:** When a page is added on the site, link it from the relevant
+  section of `README.md` so the documentation stays reachable from the repository.
 
 ### T-031 — Mirror accepted issue work into this file
 

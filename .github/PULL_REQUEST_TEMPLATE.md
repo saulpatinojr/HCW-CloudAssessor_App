@@ -33,7 +33,7 @@
 ## Documentation and operations
 
 - [ ] `CHANGELOG.md` `[Unreleased]` updated; `TODO.md` / `REVIEW.md` statuses moved where a change closes or opens an item
-- [ ] Any new documentation went to the correct destination under the four-file model (root file or wiki), never a new `docs/` file
+- [ ] Any new documentation went to the correct destination: a root file here, or the documentation site (a pull request to `docs/apps/cloud-assessor/` in `saulpatinojr/HCW-HybridCloudWorks`), never a new `docs/` file here
 
 ## AI provenance
 

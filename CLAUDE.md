@@ -37,8 +37,11 @@ downstream; never the reverse. `README.md` is the human intro; this file states 
 
 Markdown lives only in the five root files (`README.md`, `CHANGELOG.md`, `REVIEW.md`, `TODO.md`, `REFACTOR_APP.md`),
 this `CLAUDE.md`, `.github/SECURITY.md`, the platform templates under `.github/`, and the engine package's `README.md`.
-`scripts/check-docs-governance.py` enforces this in CI. Everything else belongs in the GitHub Wiki. Documentation
-destination is decided by content, not filename, and there must never be competing sources of truth.
+`scripts/check-docs-governance.py` enforces this in CI. Everything else (architecture, guides, runbooks, decisions)
+goes on the HCW documentation site, https://docs.hybridcloudworks.com/apps/cloud-assessor/, which is written in the
+`docs/` folder of the website repository `saulpatinojr/HCW-HybridCloudWorks` (owner decision 2026-12-20). Never add a
+`docs/` folder here. The GitHub Wiki is retired: do not write to it or link to it. Documentation destination is decided
+by content, not filename, and there must never be competing sources of truth.
 
 ## How to communicate with the owner
 

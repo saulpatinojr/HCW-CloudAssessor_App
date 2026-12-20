@@ -4,7 +4,8 @@
 # Jobs: lint (ruff, catalog, docs governance, release version agreement, versions.env, lockfile exports, startup refusal
 # without the azure extra),
 # test (85 percent coverage gate, with the azure extra), catalog-check, boundary (security + packaging suites on the
-# default set), terraform (fmt, validate, test), image (both targets built; the lab target's CMD is the boundary proof).
+# default set), terraform (fmt, validate, test), image (both targets built; the lab target's CMD is the boundary proof),
+# qlty (the qlty CLI with .qlty/qlty.toml; not a required check, REVIEW.md R-008).
 name: ci
 on:
   pull_request:
@@ -217,3 +218,45 @@ jobs:
           if docker run --rm hcw-cloud-assessor-lab:dev sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the lab target has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
           if docker run --rm hcw-cloud-assessor-appliance:dev sh -c 'l=$(locale -a) || exit 0; printf "%s\n" "$l" | grep -qiE "yi_us|cp125[58]" && exit 0; case "${LANG:-}${LC_ALL:-}${LC_CTYPE:-}" in *yi_US*|*[Cc][Pp]1255*|*[Cc][Pp]1258*) exit 0;; esac; exit 1'; then echo "::error::the appliance image has a yi_US, CP1255 or CP1258 locale, or locale -a failed (CVE-2026-146838)"; exit 1; fi
           echo "boundary proved in both directions"
+  # qlty (REVIEW.md R-008, owner decision 2026-12-20: keep qlty and connect it). Runs the qlty CLI with the
+  # repository's own .qlty/qlty.toml (trufflehog, ruff, bandit), so the result is readable here instead of only on
+  # qlty.sh. NOT a required check: the full run still reports 11 findings that are listed in TODO.md T-010.
+  # On a pull request it checks only the lines the pull request changed (--upstream), and fails on a new finding.
+  # On a push to main and on a manual run it checks every file and prints every finding, but does not fail
+  # (--no-fail), so main stays green while the 11 are triaged. The CLI is a pinned release whose SHA-256 is written
+  # here (the same digest qlty publishes beside the file); move the version and the digest together.
+  qlty:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        # Full history, so --upstream can compare with the pull request's base branch.
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Install the qlty CLI (pinned release, digest checked)
+        env:
+          QLTY_VERSION: 0.682.1
+          QLTY_SHA256: d4197573e10b85c9b470f06fa090cb20a23a90a420eecbc02a6860461ece72bd
+        run: |
+          set -euo pipefail
+          tools="${RUNNER_TEMP}/qlty"
+          mkdir -p "$tools"
+          cd "$tools"
+          tarball="qlty-x86_64-unknown-linux-gnu.tar.xz"
+          curl -sSfL --retry 3 --retry-all-errors -o "$tarball" "https://github.com/qltysh/qlty/releases/download/v${QLTY_VERSION}/${tarball}"
+          echo "${QLTY_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xJf "$tarball" --strip-components=1 qlty-x86_64-unknown-linux-gnu/qlty
+          chmod 0755 qlty
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: qlty check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          # No usage reports from the CLI to qlty's analytics service.
+          QLTY_TELEMETRY: "off"
+        run: |
+          set -euo pipefail
+          qlty --version
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            qlty check --no-progress --upstream "origin/${BASE_REF}"
+          else
+            qlty check --all --no-progress --no-fail
+          fi

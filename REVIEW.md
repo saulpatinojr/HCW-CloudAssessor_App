@@ -6,18 +6,18 @@ requires a decision, an approval, an access grant, or external input from a name
 Bugs, refactoring, technical debt, tests, and documentation work do not belong here — they
 belong in [TODO.md](TODO.md).
 
-**Open blockers: 3** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25; R-004 resolved by owner decision on 2026-10-25, recorded here on 2026-12-20; R-005 and R-006 resolved by owner decision on 2026-12-18)
+**Open blockers: 1** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25; R-004 resolved by owner decision on 2026-10-25, recorded here on 2026-12-20; R-005 and R-006 resolved by owner decision on 2026-12-18; R-007 and R-008 resolved by owner decision on 2026-12-20; R-002 kept open by owner decision on 2026-12-20)
 
 | ID | Blocker | Required owner | Blocks |
 |----|---------|----------------|--------|
 | R-001 | Assessment deliverable format undefined — **resolved** | Product owner | Nothing (see entry) |
-| R-002 | Read-only access to the Azure assessment target not provisioned | Azure platform owner | Collector development and testing |
+| R-002 | Read-only access to the Azure assessment target not provisioned — **kept open** (owner decision 2026-12-20) | Azure platform owner | Testing the collectors against real Azure responses |
 | R-003 | License and visibility — **resolved** (MIT, public) | Repository owner | Nothing (see entry) |
 | R-004 | Third-party integration adoption not approved — **resolved** (all three declined) | Repository owner / Legal | Nothing (see entry) |
 | R-005 | Benchmark framework content usage rights — **resolved** (working rule: paraphrase and credit, never copy) | Repository owner | Nothing (see entry); no written confirmation from the FinOps Foundation or Microsoft has been obtained |
 | R-006 | Assessment output data classification — **resolved** ("client confidential") | Repository owner | Nothing (see entry); opening the results routes is a separate owner step that has not been taken |
-| R-007 | GitHub Wiki not writable by automation | Repository admin | Wiki documentation migration |
-| R-008 | `qlty check` errors Cloud-side and the log is not readable | Repository admin / qlty account owner | A permanently red check on every pull request |
+| R-007 | GitHub Wiki not writable by automation — **resolved** (the wiki is retired; documentation is on docs.hybridcloudworks.com) | Repository admin | Nothing (see entry); switching the Wikis feature off is an owner step |
+| R-008 | qlty — **resolved** (keep qlty and connect it; the CLI now runs in CI) | Repository admin / qlty account owner | Nothing (see entry); connecting Qlty Cloud is an owner step |
 | R-009 | Anonymous appliance results versus Entra token validation — **resolved** (option b) | Repository owner, Security | Nothing further from this entry; turning sign-in on is an owner step (see entry); R-006 is decided (2026-12-18), and setting `CA_PUBLIC_RESULTS` to `true` is a separate owner step that has not been taken |
 
 ---
@@ -72,6 +72,12 @@ A single scoping session producing a one-page decision, published as a wiki page
 
 ## R-002 — Read-only access to the Azure assessment target is not provisioned
 
+**Owner decision (2026-12-20): keep this open.** No test subscription has been provisioned yet, and the owner chose to
+leave this blocker open rather than close it. Until it is done, the collectors are tested only against made-up sample
+data, and the Azure field names they read stay marked `[VERIFY]`. One part of the question is answered: version 1
+assesses a subscription or a resource group only, with no management-group traversal (owner decision 2026-12-20,
+`TODO.md` T-027). The text below is kept as the record of the question.
+
 **Problem**
 No Azure subscription or management group has been designated for development or testing,
 and no read-only credentials or workload identity federation have been set up.
@@ -101,8 +107,10 @@ would need rework once real access arrives.
 - `TODO.md` — T-011, T-025, T-026, T-027
 
 **Recommended next step**
-Request the sandbox subscription and record the tenant, subscription, and management group
-identifiers plus the federation configuration in the wiki.
+Request the sandbox subscription. Describe the role assignments and the sign-in set-up on the
+Azure access requirements page of the documentation site
+(https://docs.hybridcloudworks.com/apps/cloud-assessor/). Never write the real tenant,
+subscription or management group identifiers there or in this repository: both are public.
 
 ---
 
@@ -312,6 +320,20 @@ Get a written classification decision before the first collector writes output t
 
 ## R-007 — GitHub Wiki is enabled but not writable by automation
 
+**Resolved by owner decision (2026-12-20): the wiki is retired.** In the owner's words: "the wiki does not exist
+anymore and /docs should not [hold] documentation; update https://docs.hybridcloudworks.com/". So nothing needs to
+write to the wiki any more. Long-form documentation for this App lives on the HCW documentation site, in its Cloud
+Assessor App section, https://docs.hybridcloudworks.com/apps/cloud-assessor/. That site is built from the `docs/`
+folder of the website repository `saulpatinojr/HCW-HybridCloudWorks`, so a page there is changed by a normal pull
+request in that repository (folder `docs/apps/cloud-assessor/`), which a cloud session can do. This repository still
+never has a `docs/` folder (`scripts/check-docs-governance.py`). `CLAUDE.md`, `README.md`, `.github/CONTRIBUTING.md`,
+the pull request template and `TODO.md` (T-029, T-030) now point to the site.
+
+**One owner step is left:** the Wikis feature is still switched on in the repository's settings, and a cloud session
+cannot change that. The owner switches it off at Settings > General > Features > untick **Wikis**
+(https://github.com/saulpatinojr/HCW-CloudAssessor_App/settings). Switching it off hides the old default `Home` page;
+nothing on it is needed. The text below is kept as the record of the question.
+
 **Update (2026-12-20):** the wiki's `Home` page now exists (wiki commit `2a67973`, 2026-08-06), so the wiki has a git
 remote: `HCW-CloudAssessor_App.wiki.git`. The older address, `Work-Complete_Cloud_Assessment.wiki.git`, came from the
 repository's earlier name and is replaced below. What is still blocked: cloud sessions (Claude Code on the web) still cannot
@@ -351,66 +373,48 @@ access for ongoing maintenance.
 
 ---
 
-## R-008 — `qlty check` errors Cloud-side and the build log is not readable
+## R-008 — qlty: keep it, and connect it
 
-**Problem**
-The qlty GitHub App posts a `qlty check` commit status that reports
-`Build errored. Check the log for more information.` on every commit. The linked build log
-lives behind a qlty.sh login, so it cannot be read from the repository or from CI.
+**Resolved by owner decision (2026-12-20): keep qlty and connect it.** In the owner's words: "why would it not be
+connected? connect and enable." qlty is a code-quality tool. It has two parts: a command-line program (the qlty CLI)
+that runs linters with the settings in `.qlty/qlty.toml`, and a website, Qlty Cloud (https://qlty.sh), that runs the
+same check through a GitHub App and posts a status on each commit.
 
-One genuine cause was found and fixed: the repository had no `.qlty/qlty.toml`, so the CLI
-aborted with `Qlty must be set up in this repository. Try: qlty init`. Committing the
-generated configuration did **not** clear the status — the build errored again on the
-commit that added it.
+**What the repository now does.** A new `qlty` job in `.github/workflows/ci.yml` runs the qlty CLI on every pull
+request, so the result can be read in the job's log by anyone, without a qlty.sh login. It installs one pinned qlty
+release (0.682.1) and checks its SHA-256 digest before running it, and it uses `.qlty/qlty.toml` (trufflehog for
+secrets, ruff, and bandit for security patterns in Python).
 
-With the configuration in place, every invocation the service plausibly runs now passes
-locally against the branch head:
+- On a pull request it checks only the lines the pull request changed (`qlty check --upstream origin/<base>`) and
+  fails on a new finding.
+- On a push to `main`, and when run by hand, it checks every file (`qlty check --all`) and prints every finding, but
+  does not fail (`--no-fail`). Today that full run reports 11 findings, listed in `TODO.md` T-010, to be looked at one
+  by one.
+- `.qlty/qlty.toml` now tells bandit to skip the test folders: 1,249 of its 1,260 findings on 2026-12-20 were there,
+  nearly all of them `assert` lines, which is how pytest tests are written.
+- It is **not a required check**. It may be made one later, once the 11 findings are dealt with and the job has run
+  cleanly for a while; that would be a change to the "Protect main" ruleset (`TODO.md` T-006).
 
-| Command | Result |
-|---------|--------|
-| `qlty check --all` | `✔ No issues`, exit 0 |
-| `qlty check --upstream main` | `✔ No issues` |
+**What changed on the Cloud side.** The old Qlty Cloud status (`qlty check`, "Build errored") stopped appearing on
+commits, so the Qlty GitHub App was removed from the repository or the Qlty Cloud project was deleted. The problem
+this entry used to describe (a red status whose log only a qlty.sh account holder could read) is therefore gone.
 
-The second case matters because it rules out the most likely remaining repository-side
-explanation — that the analysis fails while comparing against a base branch that has no
-qlty configuration. It does not.
+**One owner step is left: connect Qlty Cloud.** Only the owner's own accounts can do this (source:
+https://docs.qlty.sh/cloud/quickstart):
 
-**Why it blocks progress**
-The remaining fault is in the qlty Cloud project, not in repository contents, and
-diagnosing it requires reading a log that only an authenticated qlty account holder can
-see. Nothing further can be established from inside the repository. Meanwhile the status
-is red on every pull request, which trains reviewers to ignore a failing check — and makes
-the required-status-check configuration in T-006 impossible to enable honestly.
+1. Open https://qlty.sh and sign in with GitHub.
+2. Choose **Add a GitHub Installation**, pick the `saulpatinojr` account, and give it access to the
+   `HCW-CloudAssessor_App` repository.
+3. Choose **Add Project** and pick `HCW-CloudAssessor_App`.
 
-**Required owner**
-Repository administrator, or whoever owns the qlty.sh account the project is registered
-under.
+When it worked, Qlty Cloud analyses the default branch, and a qlty status appears on the next pull request. Qlty Cloud
+reads the same `.qlty/qlty.toml`, so it should report what the CI job reports. If the new Cloud status errors, the CI
+job's log is the place to compare against.
 
-**Required action**
-Open the build log in the qlty dashboard and either apply the fix it indicates or raise it
-with qlty support. Two candidates worth checking first: whether the project's initial
-default-branch analysis errored when the project was added (the default branch had no
-`.qlty/qlty.toml` at that time, and the documented setup flow analyzes the default branch
-immediately on project creation), and whether the account's plan or trial is active for a
-private repository. The qlty troubleshooting guide also documents transient `U10` and `U11`
-errors that are resolved by retrying the analysis.
-
-If qlty is not actually wanted on this repository, uninstalling the GitHub App is a valid
-resolution and should be recorded as such.
-
-**Impact if unresolved**
-A permanently failing status on every pull request. Branch protection with required checks
-(T-006) cannot be turned on without either excluding this check or blocking all merges.
-
-**References**
-- `qlty check` status on PR #4, commits `92c097d` and `3dca07e`
-- `.qlty/qlty.toml`
-- `TODO.md` — T-006, T-010
-- https://docs.qlty.sh/cloud/troubleshooting
-
-**Recommended next step**
-Read the build log at the URL in the commit status and report what it says. Until then this
-check should not be added to branch protection.
+**History.** Before 2026-12-20 this entry recorded that the Qlty Cloud status reported "Build errored" on every
+commit, that the log could not be read without a qlty.sh login, and that the CLI passed locally (`qlty check --all`
+and `qlty check --upstream main` both reported no issues at the time). References: the
+`qlty check` status on PR #4 (commits `92c097d` and `3dca07e`); https://docs.qlty.sh/cloud/troubleshooting.
 
 ---
 

@@ -27,7 +27,9 @@ overview, `TODO.md` is the work queue and `REVIEW.md` lists the decisions that n
 - **Documents:** the repository keeps `README.md`, `CHANGELOG.md`, `REVIEW.md`, `TODO.md` and `REFACTOR_APP.md`, plus
   `CLAUDE.md` and the community files in `.github/` (this guide, the security policy, the code of conduct and the pull
   request template). `scripts/check-docs-governance.py` fails the build on any other markdown file. Long-form
-  documentation goes to the GitHub Wiki.
+  documentation goes on the HCW documentation site (https://docs.hybridcloudworks.com/apps/cloud-assessor/), which is
+  written in the `docs/apps/cloud-assessor/` folder of the website repository, `saulpatinojr/HCW-HybridCloudWorks`.
+  Never add a `docs/` folder here; the GitHub Wiki is retired.
 - **Workflows:** `.github/workflows/` holds a fixed set of files that `tests/unit/test_workflows.py` pins. Add a job to
   an existing workflow rather than a new file, and keep the rules that test enforces: every action pinned to a full
   commit SHA with its version in a comment, top-level `permissions: contents: read`, runner `ubuntu-26.04`.
