@@ -6,14 +6,14 @@ requires a decision, an approval, an access grant, or external input from a name
 Bugs, refactoring, technical debt, tests, and documentation work do not belong here — they
 belong in [TODO.md](TODO.md).
 
-**Open blockers: 4** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25; R-005 and R-006 resolved by owner decision on 2026-12-18)
+**Open blockers: 3** (R-001 resolved by owner decision on 2026-10-09; R-009 added on 2026-10-10 and resolved by owner decision on 2026-10-24; R-003 resolved by owner decision recorded on 2026-10-25; R-004 resolved by owner decision on 2026-10-25, recorded here on 2026-12-20; R-005 and R-006 resolved by owner decision on 2026-12-18)
 
 | ID | Blocker | Required owner | Blocks |
 |----|---------|----------------|--------|
 | R-001 | Assessment deliverable format undefined — **resolved** | Product owner | Nothing (see entry) |
 | R-002 | Read-only access to the Azure assessment target not provisioned | Azure platform owner | Collector development and testing |
 | R-003 | License and visibility — **resolved** (MIT, public) | Repository owner | Nothing (see entry) |
-| R-004 | Third-party integration adoption not approved | Repository owner / Legal | Issues #1, #2, #3 |
+| R-004 | Third-party integration adoption not approved — **resolved** (all three declined) | Repository owner / Legal | Nothing (see entry) |
 | R-005 | Benchmark framework content usage rights — **resolved** (working rule: paraphrase and credit, never copy) | Repository owner | Nothing (see entry); no written confirmation from the FinOps Foundation or Microsoft has been obtained |
 | R-006 | Assessment output data classification — **resolved** ("client confidential") | Repository owner | Nothing (see entry); opening the results routes is a separate owner step that has not been taken |
 | R-007 | GitHub Wiki not writable by automation | Repository admin | Wiki documentation migration |
@@ -142,6 +142,16 @@ decision.
 ---
 
 ## R-004 — Third-party integration adoption is not approved
+
+**Resolved by owner decision (2026-10-25, recorded 2026-12-20): all three integrations are declined.** Issues
+[#1](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/1),
+[#2](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/2) and
+[#3](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/3) were closed as "not planned" on 2026-10-25 with
+the owner's approval (row A5 in
+[HCW-HybridCloudWorks#1373](https://github.com/saulpatinojr/HCW-HybridCloudWorks/issues/1373)). No third-party tool is
+invoked, vendored, forked or reimplemented, so no license review is needed. The three evaluation spikes in `TODO.md`
+(T-020, T-021, T-022) are closed as declined, and no spike was run. Proposing one of these tools again would be a new
+decision. The text below is kept as the record of the question.
 
 **Problem**
 Three open issues propose integrating existing tools, but none states whether the
@@ -302,9 +312,14 @@ Get a written classification decision before the first collector writes output t
 
 ## R-007 — GitHub Wiki is enabled but not writable by automation
 
+**Update (2026-12-20):** the wiki's `Home` page now exists (wiki commit `2a67973`, 2026-08-06), so the wiki has a git
+remote: `HCW-CloudAssessor_App.wiki.git`. The older address, `Work-Complete_Cloud_Assessment.wiki.git`, came from the
+repository's earlier name and is replaced below. What is still blocked: cloud sessions (Claude Code on the web) still cannot
+push to the wiki, so a cloud session cannot add or change wiki pages.
+
 **Problem**
 The wiki is enabled on the repository, but the credentials available to automation in this
-environment cannot push to `Work-Complete_Cloud_Assessment.wiki.git`. GitHub does not
+environment cannot push to `HCW-CloudAssessor_App.wiki.git`. GitHub does not
 expose wiki content through its REST or GraphQL API, so the wiki can only be written by an
 authenticated git push or through the web UI.
 
@@ -318,7 +333,7 @@ Repository administrator.
 
 **Required action**
 Either create the wiki pages manually from the proposals in `TODO.md` Phase 6, or grant
-push access to `Work-Complete_Cloud_Assessment.wiki.git` for the automation identity so
+push access to `HCW-CloudAssessor_App.wiki.git` for the automation identity so
 pages can be created and maintained programmatically. Note that a wiki must have at least
 one page created through the web UI before its git remote is clonable.
 

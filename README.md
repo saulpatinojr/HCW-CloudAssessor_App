@@ -260,6 +260,10 @@ the [New issue page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issue
 [.github/ISSUE_TEMPLATE](.github/ISSUE_TEMPLATE)). Report a vulnerability privately, as
 [.github/SECURITY.md](.github/SECURITY.md) describes; never in a public issue.
 
+Optional: the pre-commit hooks (small checks git runs before each commit) run the same ruff, ruff-format and gitleaks
+checks as CI on your own machine. Install them once per clone: `uv tool install pre-commit; pre-commit install` in
+PowerShell, or `uv tool install pre-commit && pre-commit install` in bash.
+
 ## Configuration
 
 Every setting is an environment variable listed in [`.env.example`](.env.example) with an empty value. The appliance
