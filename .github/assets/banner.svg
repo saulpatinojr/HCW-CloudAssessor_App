@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">Cloud Assessor</title>
+  <desc id="desc">Banner for Cloud Assessor by Hybrid Cloud Works: assess an Azure estate against FinOps, Well-Architected cost and Zero Trust criteria, read-only.</desc>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1E293B" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0B1220" stop-opacity="1"/>
+      <stop offset="0.55" stop-color="#0B1220" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#0B1220" stop-opacity="0.2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22C55E" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#22C55E" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="320" fill="#0B1220"/>
+  <rect width="1280" height="320" fill="url(#grid)"/>
+  <circle cx="1010" cy="160" r="210" fill="url(#glow)"/>
+  <rect width="1280" height="320" fill="url(#fade)"/>
+
+  <!-- network motif: resources linked to a scorecard -->
+  <g stroke="#22C55E" stroke-opacity="0.45" stroke-width="1.5" fill="none">
+    <path d="M820 70 L910 120 L1010 92 L1110 130 L1190 84"/>
+    <path d="M910 120 L900 220 L1010 250 L1120 214 L1110 130"/>
+    <path d="M1010 92 L1010 250"/>
+  </g>
+  <g fill="#0B1220" stroke="#22C55E" stroke-width="2">
+    <circle cx="820" cy="70" r="6"/>
+    <circle cx="910" cy="120" r="7"/>
+    <circle cx="1010" cy="92" r="6"/>
+    <circle cx="1110" cy="130" r="7"/>
+    <circle cx="1190" cy="84" r="5"/>
+    <circle cx="900" cy="220" r="6"/>
+    <circle cx="1010" cy="250" r="7"/>
+    <circle cx="1120" cy="214" r="6"/>
+  </g>
+
+  <!-- scorecard: three framework bars -->
+  <g transform="translate(930 146)">
+    <rect x="0" y="0" width="160" height="70" rx="8" fill="#0B1220" stroke="#1E293B" stroke-width="1.5"/>
+    <rect x="14" y="14" width="132" height="8" rx="4" fill="#1E293B"/>
+    <rect x="14" y="14" width="92" height="8" rx="4" fill="#22C55E"/>
+    <rect x="14" y="31" width="132" height="8" rx="4" fill="#1E293B"/>
+    <rect x="14" y="31" width="88" height="8" rx="4" fill="#22C55E" fill-opacity="0.8"/>
+    <rect x="14" y="48" width="132" height="8" rx="4" fill="#1E293B"/>
+    <rect x="14" y="48" width="91" height="8" rx="4" fill="#22C55E" fill-opacity="0.6"/>
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="72" y="74" width="6" height="96" rx="3" fill="#22C55E"/>
+    <text x="96" y="122" font-size="56" font-weight="700" fill="#E2E8F0">Cloud Assessor</text>
+    <text x="98" y="162" font-size="22" fill="#94A3B8">Score an Azure estate against FinOps, Well-Architected cost</text>
+    <text x="98" y="192" font-size="22" fill="#94A3B8">and Zero Trust criteria, read-only.</text>
+    <text x="98" y="262" font-size="16" font-weight="600" letter-spacing="3" fill="#22C55E">HYBRID CLOUD WORKS</text>
+  </g>
+</svg>

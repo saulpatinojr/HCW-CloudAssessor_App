@@ -1,119 +1,165 @@
-# Hybrid Cloud Works Cloud Assessor
+<p align="center">
+  <img src=".github/assets/banner.svg" alt="Cloud Assessor banner: the product name, the line 'Score an Azure estate against FinOps, Well-Architected cost and Zero Trust criteria, read-only', the Hybrid Cloud Works wordmark, and a small network of resources linked to a three-bar scorecard, on a dark grid." width="100%">
+</p>
 
-**The upstream product of the Cloud Assessor: the `cloud-assessor-core` engine, its criteria catalog, and the appliance
-edition that assesses a client's own Azure scope continuously, under a user-assigned managed identity, against
-paraphrased FinOps, Well-Architected cost and Zero Trust criteria.**
+<p align="center">
+  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/ci.yml"><img alt="ci workflow status" src="https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/security.yml"><img alt="security workflow status" src="https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/security.yml/badge.svg"></a>
+  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases"><img alt="latest release" src="https://img.shields.io/github/v/release/saulpatinojr/HCW-CloudAssessor_App?label=release&include_prereleases"></a>
+  <a href="pyproject.toml"><img alt="Python 3.15" src="https://img.shields.io/badge/python-3.15-3776AB?logo=python&logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="status: not production" src="https://img.shields.io/badge/status-not%20production-F59E0B">
+  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn"><img alt="lab edition repository" src="https://img.shields.io/badge/lab%20edition-HCW--CloudAssessor__AddOn-22C55E?logo=github"></a>
+</p>
 
-[![ci](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/ci.yml/badge.svg)](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/ci.yml)
-[![security](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/security.yml/badge.svg)](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/security.yml)
-[![release](https://img.shields.io/github/v/release/saulpatinojr/HCW-CloudAssessor_App?label=release&include_prereleases)](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases)
-[![python](https://img.shields.io/badge/python-3.15-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![license](https://img.shields.io/github/license/saulpatinojr/HCW-CloudAssessor_App)](LICENSE)
-[![lab edition](https://img.shields.io/badge/lab%20edition-HCW--CloudAssessor__AddOn-6f42c1?logo=github)](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn)
+I'm an Azure architect, and I kept reviewing container estates by hand: AKS clusters, Container Apps and registries,
+one setting at a time, against the Well-Architected cost pillar, the FinOps Framework and Zero Trust. So I wrote those
+checks down as data and built an engine that runs them, shows the evidence for every finding and says plainly what it
+could not see.
 
-**New here?** Give it read-only access to an Azure subscription and it tells you where cost practice, resilience and
-Zero Trust fall short, criterion by criterion, with the evidence for each finding and an honest statement of what it
-could not see. A free version that needs no Azure access is the lab edition,
-[HCW-CloudAssessor_AddOn](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn): it takes a Resource Graph export
-instead, and you can try it at [hybridcloudworks.com/tools/cloud-assessment](https://hybridcloudworks.com/tools/cloud-assessment).
+**Cloud Assessor** reads an Azure scope you allow (a subscription or a resource group) through Azure Resource Graph,
+under a user-assigned managed identity with read-only roles, and scores it against 25 paraphrased, attributed criteria.
+This repository is the upstream product: the `cloud-assessor-core` engine and its criteria catalog, and the
+**appliance edition** that runs in the client's own subscription. A free **lab edition** that needs no Azure access at
+all lives in [HCW-CloudAssessor_AddOn](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn): it takes a Resource
+Graph export instead, and you can try it at
+[hybridcloudworks.com/tools/cloud-assessment](https://hybridcloudworks.com/tools/cloud-assessment).
 
-A container-focused Well-Architected Review assessment benchmarking Azure infrastructure against the FinOps
-Foundation Framework, the Azure Well-Architected Framework Cost Optimization pillar, and Zero Trust security
-principles. **Azure is the only target platform.**
+> [!IMPORTANT]
+> **Not production.** Results are classified "client confidential" (owner decision R-006, 2026-12-18), and the results
+> routes stay closed behind the `CA_PUBLIC_RESULTS` release gate: they answer `403 results_not_public` until that
+> setting is `true`, which is a separate owner step that has not been taken. Every criterion's reference link stays
+> marked `[VERIFY]` until the owner confirms it. Decisions waiting on a person are in [REVIEW.md](REVIEW.md); queued
+> work is in [TODO.md](TODO.md).
 
-## Project status
+**Contents:** [What it assesses](#what-it-assesses) · [How it works](#how-it-works) · [Scoring](#scoring) ·
+[Engine, appliance and lab edition](#engine-appliance-and-lab-edition) · [Permissions](#permissions) ·
+[Quick start](#quick-start) · [Documentation](#documentation) · [Reference](#reference)
 
-Implementation of [`REFACTOR_APP.md`](REFACTOR_APP.md) (the owner-approved plan) has landed: the engine is adopted
-from the lab edition, the appliance edition exists, and CI, security, image and release workflows are in place.
-Two releases exist, [`v0.2.0`](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases/tag/v0.2.0) (2026-10-12)
-and [`v0.2.1`](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases/tag/v0.2.1) (2026-10-18); each attaches
-the engine wheel (`cloud_assessor_core-<version>-py3-none-any.whl`) that the lab edition is meant to pin. There is no
-`v0.1.0` tag in this repository. The engine, the appliance and the image share one version, and a check refuses a tag
-that disagrees with it (see "Releasing and versioning" below; the policy is ticket
-[#33](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/33), decided by the owner). The lab
-edition pins the `v0.3.2` engine wheel; what it carries and what changed here are tracked in its [`UPSTREAM.md`](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn/blob/main/UPSTREAM.md).
-Everything still queued is in [TODO.md](TODO.md); every decision that needs a human is in [REVIEW.md](REVIEW.md).
-Limitations and verification results are recorded per change in [CHANGELOG.md](CHANGELOG.md).
+## What it assesses
 
-> Not production. The owner decided R-005 (framework content: paraphrased and credited, never copied) and R-006
-> (results are "client confidential") on 2026-12-18; removing this label and opening the results routes are separate
-> owner steps that have not been taken. The license and visibility are decided (R-003): this repository is public and
-> MIT-licensed. Every criterion's reference link is marked `[VERIFY]` until the owner confirms it.
+The catalog is container-focused: most criteria read AKS clusters, Container Apps and their environments, and container
+registries, and a few read the estate as a whole (tag coverage, budgets, alerting, role assignments).
 
-## Overview
+| Framework | Criteria | Pillars (weight) | Examples |
+|---|---:|---|---|
+| FinOps Framework | 7 | Allocation (3), Budgeting (2), Workload optimization (2), Rate optimization (1), Anomaly management (1) | cost-allocation tags on container resources; estate tag coverage at or above 80 percent; budgets exist for the scope |
+| Well-Architected cost optimization | 7 | Scaling (3), Monitoring (2), Waste (2), Data (1) | AKS node pools use the cluster autoscaler; container apps have a maximum replica count; no unattached managed disks or idle public IPs |
+| Zero Trust | 11 | Network (3), Identity (3), Visibility (1) | AKS API server not reachable from the internet; local accounts disabled; registry admin user disabled; vaults and storage close public network access |
 
-| Benchmark source | Focus |
-|------------------|-------|
-| FinOps Foundation Framework | Cost visibility, allocation, optimization, and operating-model maturity |
-| Azure Well-Architected Framework — Cost Optimization pillar | Cost-focused architectural review criteria |
-| Zero Trust security principles | Identity, device, network, and workload security posture |
+Each criterion is a paraphrase with its source credited (`text` is the one field to replace, owner decision R-005), a
+Microsoft Learn link, a retrieval date and a remediation. The criteria themselves are in
+[`packages/cloud-assessor-core/catalog/criteria.json`](packages/cloud-assessor-core/catalog/criteria.json), and the
+full list is published as the
+[criteria catalog page](https://docs.hybridcloudworks.com/addons/cloud-assessor/criteria-catalog/).
 
-Two editions share one engine and one pane (ADR-0028, recorded in the AddOn repository; this App's own decisions are on the Decision log
-page of the [documentation site](https://docs.hybridcloudworks.com/apps/cloud-assessor/)):
+## How it works
 
-| Edition | Repository | How it reads Azure | Image |
-|---|---|---|---|
-| **Appliance** (this repository) | `HCW-CloudAssessor_App` | Live Resource Graph and Cost Management under a user-assigned managed identity with `Reader` and `Cost Management Reader` on an allow-listed scope; no upload route; results in memory, refreshed on a timer | `docker.io/hybridcloudworks/img-ca-appliance-app` (by digest) |
-| **Lab** (downstream) | `HCW-CloudAssessor_AddOn` | Never: visitors upload a Resource Graph export; the image is technically unable to construct an Azure credential | `docker.io/hybridcloudworks/hcw-addon-cloud-assessment` |
+1. **Read.** On a timer (`CA_REFRESH_MINUTES`, default 60), the appliance runs one paged Resource Graph query over the
+   scopes in `CA_SCOPES` and nothing else: every returned resource id is checked against that allow-list. With
+   `CA_COST_ENABLED` (on by default) it also reads actual cost, budgets and anomaly alerts from Cost Management.
+2. **Normalise.** Rows become one typed `Resource` model, the same one the lab edition builds from an uploaded export.
+3. **Evaluate.** Each criterion runs typed checks (`tag-present`, `property-equals`, `property-exists`, `sku-in`,
+   `count-threshold`, `cross-resource`, `cost-evidence`). A check whose data is missing answers `unknown` with a reason
+   instead of guessing.
+4. **Score and report.** Scorecards per framework and pillar, a findings table with the evidence, and a bundle of
+   `report.md`, `report.json`, `findings.csv` and `NOT-AN-AUDIT.md`.
 
-The engine (`packages/cloud-assessor-core`) is published from here as a wheel on every `v*` tag; the lab edition's
-`core-update` workflow tests each release and opens its adoption pull request once the lab edition pins a release.
-Engine changes are made here, released, and adopted downstream; never the reverse. The lab edition keeps a running
-note of what reaches it in its [`UPSTREAM.md`](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn/blob/main/UPSTREAM.md).
+The snapshot lives in memory and is swapped whole after each refresh; a failed read keeps the previous one and logs a
+code, never content. The appliance has no upload route (`POST /api/assessments` answers `405 edition_readonly`), and
+its logs carry counts and flags only.
 
-## Repository layout
+## Scoring
 
-```text
-.
-├── README.md  CHANGELOG.md  REVIEW.md  TODO.md  REFACTOR_APP.md   the five root documents (see Documentation)
-├── LICENSE  NOTICE                                                 MIT (R-003 decided); framework attribution
-├── pyproject.toml  uv.lock  requirements*.lock.txt  ruff.toml      uv workspace, hash-pinned locks, lint
-├── .python-version  Makefile  .env.example  .pre-commit-config.yaml
-├── packages/cloud-assessor-core/        the engine (pydantic only): model, ingestion, catalog, evaluators, score, reports
-├── src/cloud_assessor_appliance/        the appliance: edition guard, identity, scope allow-list, collectors, API, pane
-├── samples/                             fictional Resource Graph exports (subscription 00000000-0000-0000-0000-000000000001)
-├── scripts/                             check-catalog.py, check-docs-governance.py, check-release-version.py, check-versions.sh, check-lockfiles.sh
-├── infrastructure/docker/               one Dockerfile, two targets (appliance; lab boundary proof), versions.env
-├── infrastructure/terraform/appliance-azure/   Container Apps, identity, role assignments, budget
-├── tests/                               unit, security (boundary, no secrets), packaging (wheel, lockfiles)
-└── .github/                             CODEOWNERS, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue forms, PR template, Dependabot, workflows
+| Severity | Weight |
+|---|---:|
+| critical | 4 |
+| high | 3 |
+| medium | 2 |
+| low | 1 |
+
+- A pillar's **score** is the severity-weighted share of observed checks that passed, from 0 to 100.
+- A pillar's **coverage** is observed checks divided by observed plus unknown. **Unknown lowers coverage, never
+  score**: what the engine could not see is reported as a gap, not counted as a failure or a pass.
+- A framework's total is the pillar scores averaged by the pillar weights in
+  [`scoring.json`](packages/cloud-assessor-core/catalog/scoring.json). The engine accepts per-request weight overrides
+  and clamps each one to the range 0 to 10.
+
+## Engine, appliance and lab edition
+
+```mermaid
+flowchart LR
+  subgraph App["HCW-CloudAssessor_App (this repository)"]
+    Engine["cloud-assessor-core<br/>engine + criteria catalog"]
+    Appliance["Appliance edition<br/>Container App in the client's subscription"]
+    Engine --> Appliance
+  end
+  Azure[("Client's Azure scope<br/>Resource Graph + Cost Management")]
+  Appliance -- "read-only, managed identity" --> Azure
+  Engine -- "wheel on every v* release" --> Lab
+  subgraph AddOn["HCW-CloudAssessor_AddOn"]
+    Lab["Lab edition<br/>upload only, no cloud connectivity"]
+  end
+  Upload["Visitor's Resource Graph export"] --> Lab
+  Lab --> Site["hybridcloudworks.com<br/>/tools/cloud-assessment"]
 ```
+
+The engine is pure Python over pydantic: no web framework, no cloud SDK, no network. Every `v*` tag publishes it as a
+wheel (`cloud_assessor_core-X.Y.Z-py3-none-any.whl`) with a signed build provenance, and the lab edition pins that
+wheel by URL and sha256. Its `core-update` workflow tests each new release and opens the adoption pull request. Engine
+changes are made here, released, and adopted downstream; never the reverse. What reaches the lab edition is logged in
+its [`UPSTREAM.md`](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn/blob/main/UPSTREAM.md).
+
+| | Appliance (this repository) | Lab edition |
+|---|---|---|
+| Input | Live Resource Graph and Cost Management reads | An uploaded Resource Graph export (JSON or CSV) |
+| Identity | User-assigned managed identity (`az login` locally) | None: it cannot construct an Azure credential |
+| Results | In memory, refreshed on a timer, behind `CA_PUBLIC_RESULTS` and optional Entra ID sign-in | In memory, owner token only, expire after two hours |
+| Cost criteria | Answered from Cost Management | `unknown`: an export carries no spend or budgets |
+| Image | `docker.io/hybridcloudworks/img-ca-appliance-app` (by digest) | `docker.io/hybridcloudworks/img-ca-lab-addon` (by digest) |
+
+## Permissions
+
+The Terraform in [`infrastructure/terraform/appliance-azure`](infrastructure/terraform/appliance-azure) assigns two
+built-in roles to the appliance's user-assigned managed identity, on each scope in `scope_ids` and nowhere else:
+
+| Role | Why |
+|---|---|
+| [Reader](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#reader) | Resource Graph inventory of the allowed scope |
+| [Cost Management Reader](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/management-and-governance#cost-management-reader) | Actual cost, budgets and anomaly alerts; Reader does not include cost data |
+
+What it never has: write access, a client secret or a stored user token. `AZURE_CLIENT_SECRET`,
+`AZURE_CLIENT_CERTIFICATE_PATH`, `AZURE_USERNAME`, `AZURE_PASSWORD` and `AZURE_TENANT_ID` make the appliance refuse to
+start. The full list of what is read, and why, is the
+[Azure access requirements](https://docs.hybridcloudworks.com/apps/cloud-assessor/azure-access-requirements/) page.
 
 ## Quick start
 
-Requires Python 3.15.2 or a later 3.15 release (`requires-python = ">=3.15.2,<3.16"`, owner decision 2026-11-14) and
-[`uv`](https://docs.astral.sh/uv/). To let uv download Python 3.15.2 for you, use uv 0.13.6 or newer, the first to offer
-it; older uv releases offer only earlier 3.15 builds, which `requires-python` refuses. CI and the lockfiles use
-uv 0.13.8, and CI gets its 3.15 from `actions/setup-python`. The commands are PowerShell unless the line above says bash.
-
-Toolchain and tests (PowerShell):
-
-```powershell
-uv python install 3.15.2; uv sync --all-packages --extra azure; uv run ruff check .; uv run pytest -q
-```
-
-The same in bash (Git Bash):
+You need Python 3.15.2 or a later 3.15 release and [`uv`](https://docs.astral.sh/uv/) 0.13.6 or newer (CI uses
+0.13.8). The `make` targets are bash; each one is a plain `uv` command you can also run from PowerShell (see the
+[`Makefile`](Makefile)).
 
 ```bash
-uv python install 3.15.2 && uv sync --all-packages --extra azure && uv run ruff check . && uv run pytest -q
+make setup           # pin Python 3.15 and install the workspace with the azure extra
+make lint            # ruff, catalog schema, docs governance, release version, lockfiles
+make test            # the whole suite with coverage
+make test-security   # the edition boundary, no-secrets and packaging tests
 ```
 
-Security, packaging, catalog and governance (PowerShell):
-
-```powershell
-uv run pytest tests/security tests/packaging -q; uv run python scripts/check-catalog.py; uv run python scripts/check-docs-governance.py
-```
-
-Local appliance run against your own `az login` session (PowerShell; the scope is computed, never typed):
+Run the appliance on your machine against your own `az login` session (PowerShell; the scope is worked out from your
+current subscription, never typed):
 
 ```powershell
 $env:CA_SCOPES = "/subscriptions/" + (az account show -o json | ConvertFrom-Json).id; $env:PORT = "8080"; uv run --extra azure python -m cloud_assessor_appliance
 ```
 
-Then, in a second prompt, `Invoke-RestMethod http://127.0.0.1:8080/api/health | Select-Object edition, azureConnectivity, scope`
+Then, in a second window, `Invoke-RestMethod http://127.0.0.1:8080/api/health | Select-Object edition, azureConnectivity, scope`
 prints `appliance`, `managed-identity` and the scope count. A `503 no_snapshot` from `/api/assessments/current` during
-the first minute is the timer still running, not a failure; a `403 results_not_public` after it is the release gate
-(`CA_PUBLIC_RESULTS`, see Configuration).
+the first minute is the first refresh still running, not a failure; a `403 results_not_public` after it is the release
+gate doing its job.
+
+<details>
+<summary><strong>Terraform and image-boundary checks</strong></summary>
 
 Terraform (PowerShell; `validate` needs no variables; `plan` reads your current subscription; never `apply` from a session). `terraform test` runs the plan-only guard tests with mock providers and needs no login:
 
@@ -125,7 +171,7 @@ terraform -chdir=infrastructure/terraform/appliance-azure init -backend=false; t
 $sub = az account show --query id -o tsv; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
 ```
 
-`plan` needs `auth_enabled = true` (or `external_enabled = false`): an internet-reachable appliance without sign-in is refused by the plan itself. See Sign-in below.
+`plan` needs `auth_enabled = true` (or `external_enabled = false`): an internet-reachable appliance without sign-in is refused by the plan itself. See [Sign-in](#sign-in-microsoft-entra-id) below.
 
 Image boundary, both targets (bash; needs a Docker daemon):
 
@@ -136,7 +182,32 @@ docker run --rm hcw-cloud-assessor-lab:dev python -c "import azure"; echo "lab i
 docker run --rm hcw-cloud-assessor-appliance:dev python -c "import azure.identity"; echo "appliance import exit code (expected 0): $?"
 ```
 
-## Installation
+</details>
+
+## Documentation
+
+Long-form documentation is on the HCW documentation site, not in this repository:
+
+| Page | What it covers |
+|---|---|
+| [Cloud Assessor App](https://docs.hybridcloudworks.com/apps/cloud-assessor/) | Overview of the App section |
+| [Assessment scope](https://docs.hybridcloudworks.com/apps/cloud-assessor/assessment-scope/) | What is assessed and what is out of scope |
+| [Architecture overview](https://docs.hybridcloudworks.com/apps/cloud-assessor/architecture-overview/) | Engine, appliance, collectors and the refresh cycle |
+| [Azure access requirements](https://docs.hybridcloudworks.com/apps/cloud-assessor/azure-access-requirements/) | Roles, scopes and the identity model |
+| [Data handling](https://docs.hybridcloudworks.com/apps/cloud-assessor/data-handling/) | What is held, for how long, and how it is classified |
+| [Development guide](https://docs.hybridcloudworks.com/apps/cloud-assessor/development-guide/) | Working on the engine and the appliance |
+| [Decision log](https://docs.hybridcloudworks.com/apps/cloud-assessor/decision-log/) | The App's decision records |
+| [Lab edition](https://docs.hybridcloudworks.com/addons/cloud-assessor/) | The upload-only edition on the website |
+
+## Reference
+
+The sections below are the operating detail: installing the engine on its own, releasing, configuration, sign-in and
+its verification runbook. Each one is collapsed; open the one you need.
+
+### Installing the engine on its own
+
+<details>
+<summary><strong>The engine wheel, and checking where it was built</strong></summary>
 
 The appliance is deployed from `infrastructure/terraform/appliance-azure` into the client's subscription: one
 Consumption Container App (`min_replicas = max_replicas = 1`), a user-assigned managed identity, `Reader` and
@@ -183,7 +254,12 @@ Anything else, for example `Error: verifying with issuer "sigstore.dev"`, means 
 built: do not install it. The same commands work for the `.tar.gz`. GitHub explains the command in
 [Verifying attestations offline](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline).
 
-## Releasing and versioning
+</details>
+
+### Releasing and versioning
+
+<details>
+<summary><strong>One version for the engine, the appliance and the image; how a release is cut</strong></summary>
 
 **The policy (ticket [#33](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/33); owner decision, recorded 2026-10-25).**
 The engine, the appliance and the container image share **one version**, a plain `X.Y.Z` (no pre-release suffix). One
@@ -253,19 +329,12 @@ the engine starts to be released on its own schedule.
    file is missing, the wheel is still good to use: open the `publish-core` run, read the step "Attach the provenance
    of the wheel and sdist", and re-run the failed job), and `GET /api/health` of a deployed appliance reports `X.Y.Z` in `version`.
 
-## Contributing and reporting
+</details>
 
-New here? Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) (how a change reaches `main`) and
-[.github/CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md). Report a problem or propose a feature with one of the forms on
-the [New issue page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/new/choose) (the forms live in
-[.github/ISSUE_TEMPLATE](.github/ISSUE_TEMPLATE)). Report a vulnerability privately, as
-[.github/SECURITY.md](.github/SECURITY.md) describes; never in a public issue.
+### Configuration
 
-Optional: the pre-commit hooks (small checks git runs before each commit) run the same ruff, ruff-format and gitleaks
-checks as CI on your own machine. Install them once per clone: `uv tool install pre-commit; pre-commit install` in
-PowerShell, or `uv tool install pre-commit && pre-commit install` in bash.
-
-## Configuration
+<details>
+<summary><strong>Every setting the appliance reads</strong></summary>
 
 Every setting is an environment variable listed in [`.env.example`](.env.example) with an empty value. The appliance
 reads `CA_SCOPES` (required; `/subscriptions/<guid>` or `/subscriptions/<guid>/resourceGroups/<name>`, comma or space
@@ -277,7 +346,12 @@ global refresh cooldown, `CA_PAGE_SIZE`, `CA_MAX_ROWS`, `PORT`. `AZURE_CLIENT_SE
 `AZURE_USERNAME`, `AZURE_PASSWORD` and `AZURE_TENANT_ID` are refused at startup: managed identity only, never a client
 secret.
 
+</details>
+
 ### Sign-in (Microsoft Entra ID)
+
+<details>
+<summary><strong>Turning sign-in on, what is verified and what is NOT verified, and the Real-tenant verification runbook</strong></summary>
 
 Results require a sign-in (owner decision, `REVIEW.md` R-009 option b). It is off by default; the `CA_PUBLIC_RESULTS` gate
 is a separate lock and stays off by default whatever the sign-in setting. With `CA_AUTH_ENABLED=true`, every route except
@@ -582,7 +656,35 @@ never paste a token, a tenant id or an application id.
 - The pane does not sign users in yet (T-032 follow-up), so a browser cannot use the pane of a sign-in-protected
   deployment.
 
-## Documentation
+</details>
+
+### Repository layout
+
+<details>
+<summary><strong>Folders and what they hold</strong></summary>
+
+```text
+.
+├── README.md  CHANGELOG.md  REVIEW.md  TODO.md  REFACTOR_APP.md   the five root documents (see Documentation)
+├── LICENSE  NOTICE                                                 MIT (R-003 decided); framework attribution
+├── pyproject.toml  uv.lock  requirements*.lock.txt  ruff.toml      uv workspace, hash-pinned locks, lint
+├── .python-version  Makefile  .env.example  .pre-commit-config.yaml
+├── packages/cloud-assessor-core/        the engine (pydantic only): model, ingestion, catalog, evaluators, score, reports
+├── src/cloud_assessor_appliance/        the appliance: edition guard, identity, scope allow-list, collectors, API, pane
+├── samples/                             fictional Resource Graph exports (subscription 00000000-0000-0000-0000-000000000001)
+├── scripts/                             check-catalog.py, check-docs-governance.py, check-release-version.py, check-versions.sh, check-lockfiles.sh
+├── infrastructure/docker/               one Dockerfile, two targets (appliance; lab boundary proof), versions.env
+├── infrastructure/terraform/appliance-azure/   Container Apps, identity, role assignments, budget
+├── tests/                               unit, security (boundary, no secrets), packaging (wheel, lockfiles)
+└── .github/                             CODEOWNERS, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue forms, PR template, Dependabot, workflows
+```
+
+</details>
+
+### Documentation model
+
+<details>
+<summary><strong>Which Markdown files live here, and where everything else goes</strong></summary>
 
 This repository uses a deliberately small documentation model. Five markdown files live at the root, each with a
 single purpose:
@@ -595,8 +697,8 @@ single purpose:
 | [TODO.md](TODO.md) | The authoritative engineering backlog |
 | [REFACTOR_APP.md](REFACTOR_APP.md) | The implementation plan, superseded section by section as work lands in `CHANGELOG.md`; kept as the record of the plan, while its decisions are on the documentation site's Decision log page |
 
-All other documentation — architecture, design, decision records, roadmaps, runbooks, troubleshooting guides,
-research, and knowledge transfer material — goes on the HCW documentation site, in its Cloud Assessor App section:
+All other documentation (architecture, design, decision records, roadmaps, runbooks, troubleshooting guides,
+research, and knowledge transfer material) goes on the HCW documentation site, in its Cloud Assessor App section:
 **<https://docs.hybridcloudworks.com/apps/cloud-assessor/>**. That site is built from the `docs/` folder of the website
 repository, [`saulpatinojr/HCW-HybridCloudWorks`](https://github.com/saulpatinojr/HCW-HybridCloudWorks), so a change
 to those pages is a pull request there (folder `docs/apps/cloud-assessor/`), never a `docs/` folder here. The section
@@ -606,8 +708,6 @@ Development guide and Decision log. The GitHub Wiki is retired (owner decision 2
 agents; the community files GitHub reads from `.github/` (`SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, the
 pull request template); and `packages/cloud-assessor-core/README.md`, which the engine's wheel metadata requires and
 which is adopted verbatim from the lab edition.
-
-## Repository conventions
 
 - **Documentation destination is determined by content, not filename.** Repository purpose goes in `README.md`;
   completed work in `CHANGELOG.md`; human-resolvable blockers in `REVIEW.md`; all actionable engineering work in
@@ -627,3 +727,17 @@ which is adopted verbatim from the lab edition.
   kind or catalog entry reaches the lab edition at the next release; say so in the pull request. Evaluator kinds are
   only added, never renamed; `MODEL_VERSION` changes only when `Resource` changes.
 - **Pull requests open ready for review** and follow `.github/PULL_REQUEST_TEMPLATE.md`.
+
+</details>
+
+## Contributing and reporting
+
+New here? Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) (how a change reaches `main`) and
+[.github/CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md). Report a problem or propose a feature with one of the forms on
+the [New issue page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/new/choose) (the forms live in
+[.github/ISSUE_TEMPLATE](.github/ISSUE_TEMPLATE)). Report a vulnerability privately, as
+[.github/SECURITY.md](.github/SECURITY.md) describes; never in a public issue.
+
+Optional: the pre-commit hooks (small checks git runs before each commit) run the same ruff, ruff-format and gitleaks
+checks as CI on your own machine. Install them once per clone: `uv tool install pre-commit; pre-commit install` in
+PowerShell, or `uv tool install pre-commit && pre-commit install` in bash.
