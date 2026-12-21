@@ -24,6 +24,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **`README.md` is rewritten as a visual front page, with a banner at `.github/assets/banner.svg`.** It opens with why
+  the tool exists, then what the 25 criteria cover (FinOps 7, Well-Architected cost 7, Zero Trust 11), how a refresh
+  reads Azure, the scoring rules (severity weights 4/3/2/1; unknown lowers coverage, never score), a diagram of the
+  engine, the appliance and the lab edition, the two read-only roles, a quick start from the `Makefile`, the status
+  (not production; results "client confidential" behind `CA_PUBLIC_RESULTS`) and links to the documentation site. The
+  operating detail (installing and verifying the engine wheel, "Releasing and versioning", configuration, sign-in and
+  its real-tenant verification runbook) is kept, nearly word for word, in collapsed sections under "Reference", so every check
+  that reads the README still finds it. No behaviour changed.
+
 - **The lab edition's log of upstream changes is now `UPSTREAM.md` at the root of `HCW-CloudAssessor_AddOn`** (it was
   `docs/whats-new-upstream.md`; owner decisions of 2026-12-20 and 2026-12-21 moved the lab edition's documentation to
   https://docs.hybridcloudworks.com/addons/cloud-assessor/). `CLAUDE.md` and `README.md` name the new path. `README.md`

@@ -10,7 +10,7 @@ src/cloud_assessor_core/
   paths.py          get_path(obj, "a.b[*].c") -> PathResult(found, values)
   ingestion/        parse_arg_json, parse_arg_csv (ParsedRows), normalize -> list[Resource]
   catalog/          load_catalog, load_scoring, generated JSON Schema (draft 2020-12), host allow-list
-  evaluate/         six evaluator kinds; evaluate(resources, catalog) -> list[Finding]; unknown_by_design
+  evaluate/         seven evaluator kinds; evaluate(resources, catalog) -> list[Finding]; unknown_by_design
   score.py          score(findings, scoring, overrides) -> list[Scorecard]; unknown lowers coverage, never score
   report/           render_markdown, to_json, findings_csv, make_bundle, zip_bytes, NOT_AN_AUDIT
   redaction.py      scrub, assert_no_visitor_data (the log path only)
