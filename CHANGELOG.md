@@ -22,6 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The lab edition's log of upstream changes is now `UPSTREAM.md` at the root of `HCW-CloudAssessor_AddOn`** (it was
+  `docs/whats-new-upstream.md`; owner decisions of 2026-12-20 and 2026-12-21 moved the lab edition's documentation to
+  https://docs.hybridcloudworks.com/addons/cloud-assessor/). `CLAUDE.md` and `README.md` name the new path. `README.md`
+  also no longer says the lab edition "has not adopted a release yet": it has pinned the `v0.3.2` engine wheel since
+  2026-11-04. Documentation only; nothing reaches the lab edition, so `UPSTREAM.md` gets no entry for this change beyond the
+  one the lab edition's own pull request adds.
+
 ### Added
 
 - **The owner's decisions of 2026-12-20 are recorded, and qlty now runs in CI** (`REVIEW.md` R-002, R-007, R-008;
