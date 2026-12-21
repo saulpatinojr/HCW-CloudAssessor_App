@@ -22,6 +22,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- **Two locked Python packages move to releases that fix published flaws** (reported by a third-party dependency
+  scanner on 2026-12-21). `starlette` 1.10.0 → 1.11.2 (1.11.2 stops a route pattern with two parameters in one path
+  segment from backtracking, a denial-of-service fix) and `urllib3` 2.8.0 → 2.8.1 (three high-severity fixes listed
+  in urllib3's changelog, among them a denial of service on chunked responses). `uv.lock` was regenerated with
+  `uv lock --upgrade-package` using the pinned uv 0.13.8, and both `requirements*.lock.txt` files with
+  `scripts/export-lockfiles.sh`. No route here uses two parameters in one segment, so no route changes behaviour. The
+  scanner's low-severity "timing attack" note on `turnstile_required` in `config.py` was a false alarm (it compared
+  the secret with an empty string); the line now reads `bool(self.turnstile_secret)`, which means the same. Neither
+  change touches the engine package, so nothing reaches the lab edition and `UPSTREAM.md` gets no entry.
+
 ### Changed
 
 - **`README.md` is rewritten as a visual front page, with a banner at `.github/assets/banner.svg`.** It opens with why

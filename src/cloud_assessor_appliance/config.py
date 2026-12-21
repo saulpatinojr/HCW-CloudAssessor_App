@@ -95,7 +95,7 @@ class Settings:
     @property
     def turnstile_required(self) -> bool:
         """Verification on POST /api/refresh is enabled exactly when a secret is configured (optional here)."""
-        return self.turnstile_secret is not None and self.turnstile_secret != ""
+        return bool(self.turnstile_secret)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
