@@ -31,7 +31,7 @@ the engine wheel (`cloud_assessor_core-<version>-py3-none-any.whl`) that the lab
 `v0.1.0` tag in this repository. The engine, the appliance and the image share one version, and a check refuses a tag
 that disagrees with it (see "Releasing and versioning" below; the policy is ticket
 [#33](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/33), decided by the owner). The lab
-edition has not adopted a release yet; what it carries and what changed here are tracked in its `docs/whats-new-upstream.md`.
+edition pins the `v0.3.2` engine wheel; what it carries and what changed here are tracked in its [`UPSTREAM.md`](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn/blob/main/UPSTREAM.md).
 Everything still queued is in [TODO.md](TODO.md); every decision that needs a human is in [REVIEW.md](REVIEW.md).
 Limitations and verification results are recorded per change in [CHANGELOG.md](CHANGELOG.md).
 
@@ -59,7 +59,7 @@ page of the [documentation site](https://docs.hybridcloudworks.com/apps/cloud-as
 The engine (`packages/cloud-assessor-core`) is published from here as a wheel on every `v*` tag; the lab edition's
 `core-update` workflow tests each release and opens its adoption pull request once the lab edition pins a release.
 Engine changes are made here, released, and adopted downstream; never the reverse. The lab edition keeps a running
-note of what reaches it in its `docs/whats-new-upstream.md`.
+note of what reaches it in its [`UPSTREAM.md`](https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn/blob/main/UPSTREAM.md).
 
 ## Repository layout
 
