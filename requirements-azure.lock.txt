@@ -29,9 +29,9 @@ azure-mgmt-core==1.6.0 \
     # via
     #   azure-mgmt-costmanagement
     #   azure-mgmt-resourcegraph
-azure-mgmt-costmanagement==5.0.0 \
-    --hash=sha256:c4a6d25ebead9b68f8c05b3aed8630416acf9a9752e6c49c982bd4ca62400d69 \
-    --hash=sha256:ca0a9c1394052b1ec07afc3826f0f3d84fe7419b65c7ebfe9ae9de4e3ab62696
+azure-mgmt-costmanagement==5.1.0 \
+    --hash=sha256:5ce914c61fab2a4377a236f808d12440fc852915b7fa66d1acc66ac5bec3e25b \
+    --hash=sha256:657290c758e3a59f0c8f3365c9e45647f1986336fd90b3a217e8096256b69c83
     # via cloud-assessor-appliance
 azure-mgmt-resourcegraph==8.0.1 \
     --hash=sha256:55a21d66da6b28a080d903eca192d02fc1cfd0775e139b30d44117ca4ba6ad1f \
@@ -171,9 +171,9 @@ cryptography==50.0.2 \
     #   azure-identity
     #   msal
     #   pyjwt
-fastapi==0.168.0 \
-    --hash=sha256:7f7f382445916c61eea70106ba4929099f661c17caf63f4e1d05e8013ec4e78d \
-    --hash=sha256:9f16e57ab409c564c4e344bc40630150a37777f68166e83cac170ec23617bc98
+fastapi==0.168.3 \
+    --hash=sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb \
+    --hash=sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02
     # via cloud-assessor-appliance
 h11==0.16.0 \
     --hash=sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1 \

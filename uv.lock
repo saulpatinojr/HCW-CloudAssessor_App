@@ -81,16 +81,16 @@ wheels = [
 
 [[package]]
 name = "azure-mgmt-costmanagement"
-version = "5.0.0"
+version = "5.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "azure-mgmt-core" },
     { name = "isodate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ea/2b/9a5502ab00fe239966177051fc031d8484e80cd14e077acd62dcbddb3b51/azure_mgmt_costmanagement-5.0.0.tar.gz", hash = "sha256:ca0a9c1394052b1ec07afc3826f0f3d84fe7419b65c7ebfe9ae9de4e3ab62696", size = 199072, upload-time = "2026-07-08T09:42:43.382Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/1e/4ddd43b8ce37623ceba24a7d5428fa765ae127d04873ef60cbaeeaad70a3/azure_mgmt_costmanagement-5.1.0.tar.gz", hash = "sha256:657290c758e3a59f0c8f3365c9e45647f1986336fd90b3a217e8096256b69c83", size = 205507, upload-time = "2026-12-17T04:34:21.828Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f7/18/87471994cd2cd5972ea8c3fcb58c0544d65cf6f88639f971b757d7d1f44b/azure_mgmt_costmanagement-5.0.0-py3-none-any.whl", hash = "sha256:c4a6d25ebead9b68f8c05b3aed8630416acf9a9752e6c49c982bd4ca62400d69", size = 181428, upload-time = "2026-07-08T09:42:44.822Z" },
+    { url = "https://files.pythonhosted.org/packages/73/ce/8cb4ac3bb0fc2082a21fc616208f4cb8cae659d7f70f721ffb33a0fe8e73/azure_mgmt_costmanagement-5.1.0-py3-none-any.whl", hash = "sha256:5ce914c61fab2a4377a236f808d12440fc852915b7fa66d1acc66ac5bec3e25b", size = 187969, upload-time = "2026-12-17T04:34:23.449Z" },
 ]
 
 [[package]]
@@ -276,10 +276,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "azure-identity", marker = "extra == 'azure'", specifier = "==1.27.1" },
-    { name = "azure-mgmt-costmanagement", marker = "extra == 'azure'", specifier = "==5.0.0" },
+    { name = "azure-mgmt-costmanagement", marker = "extra == 'azure'", specifier = "==5.1.0" },
     { name = "azure-mgmt-resourcegraph", marker = "extra == 'azure'", specifier = "==8.0.1" },
     { name = "cloud-assessor-core", editable = "packages/cloud-assessor-core" },
-    { name = "fastapi", specifier = "==0.168.0" },
+    { name = "fastapi", specifier = "==0.168.3" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'azure'", specifier = "==2.15.1" },
     { name = "uvicorn", specifier = "==0.58.0" },
@@ -431,7 +431,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.168.0"
+version = "0.168.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -442,9 +442,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/55/bd/f8baf322449c82a5482d7a14255fead0ce1f8466e7c609f905270c8a3f2c/fastapi-0.168.0.tar.gz", hash = "sha256:7f7f382445916c61eea70106ba4929099f661c17caf63f4e1d05e8013ec4e78d", size = 565019, upload-time = "2026-12-11T22:46:17.484Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/10/90/26e35edac22d795c259f9c54dc97c28a08b53ec03c35225bfc5426974341/fastapi-0.168.3.tar.gz", hash = "sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02", size = 569014, upload-time = "2026-12-17T21:44:07.009Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/0a/9fed16b3e438813648fab616ec85298f2b2293c6dc2fd489a3d31c7186b4/fastapi-0.168.0-py3-none-any.whl", hash = "sha256:9f16e57ab409c564c4e344bc40630150a37777f68166e83cac170ec23617bc98", size = 162023, upload-time = "2026-12-11T22:46:15.92Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl", hash = "sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb", size = 165471, upload-time = "2026-12-17T21:44:05.508Z" },
 ]
 
 [[package]]
