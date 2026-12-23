@@ -27,13 +27,13 @@ azure = [
 dev = [
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
-  "ruff==0.17.7",
+  "ruff==0.17.8",
   "httpx==0.29.0",
   "pip-audit==2.10.1",
   # Only the tests read YAML (test_workflows.py, test_community_files.py, test_image_scan.py and
   # test_repository_admin_required_checks.py under tests/unit); neither image carries it. Since 6.0.4 PyYAML publishes
   # a ready-built package (a wheel) for CPython 3.15, so nothing is built from source any more (TODO.md T-035).
-  "pyyaml==6.0.4",
+  "pyyaml==6.0.5",
 ]
 
 [build-system]
