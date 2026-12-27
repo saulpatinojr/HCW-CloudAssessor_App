@@ -15,7 +15,7 @@ mock_provider "azuread" {
 }
 
 variables {
-  environment       = "demo"
+  environment       = "dev"
   image_ref         = "docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   scope_ids         = ["/subscriptions/00000000-0000-0000-0000-000000000001"]
   budget_start_date = "2026-11-01T00:00:00Z"
@@ -120,7 +120,7 @@ run "auth_enabled_creates_the_registration_and_wires_the_settings" {
     target          = azurerm_container_app_environment.app
     override_during = plan
     values = {
-      id             = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-ca-appliance-demo-cus-01/providers/Microsoft.App/managedEnvironments/cae-ca-appliance-demo-cus-01"
+      id             = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-cont-ca-dev-cus/providers/Microsoft.App/managedEnvironments/cae-ca-appliance-dev-cus-01"
       default_domain = "sample.example.test"
     }
   }
@@ -129,7 +129,7 @@ run "auth_enabled_creates_the_registration_and_wires_the_settings" {
     error_message = "sign-in on is reported as entra"
   }
   assert {
-    condition     = one([for s in azuread_application.pane[0].single_page_application : s.redirect_uris]) == toset(["https://ca-ca-appliance-demo-cus-01.sample.example.test/"])
+    condition     = one([for s in azuread_application.pane[0].single_page_application : s.redirect_uris]) == toset(["https://ca-ca-appliance-dev-cus-01.sample.example.test/"])
     error_message = "the page's redirect address is exactly the appliance's own https address"
   }
   assert {
@@ -137,7 +137,7 @@ run "auth_enabled_creates_the_registration_and_wires_the_settings" {
     error_message = "the API pre-authorizes the page, so assigned users are not stopped at a consent prompt"
   }
   assert {
-    condition     = output.pane_sign_in == "https://ca-ca-appliance-demo-cus-01.sample.example.test/"
+    condition     = output.pane_sign_in == "https://ca-ca-appliance-dev-cus-01.sample.example.test/"
     error_message = "the address to open is reported"
   }
   assert {

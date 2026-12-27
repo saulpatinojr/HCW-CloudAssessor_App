@@ -1,18 +1,18 @@
-variable "prefix" {
+variable "workload" {
   type        = string
-  description = "The short name and job in every resource name: <type>-<prefix>-<environment>-<location_short>-01, for example rg-ca-appliance-demo-cus-01. The same pattern as the published image, img-ca-appliance-app."
-  default     = "ca-appliance"
+  description = "The workload word of the HCW naming convention: rg-cont-<workload>-<environment>-<location_short> for the group and <type>-<workload>-appliance-<environment>-<location_short>-01 for what is in it."
+  default     = "ca"
   validation {
-    condition     = can(regex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", var.prefix))
-    error_message = "prefix must be lower-case letters and digits, with single dashes between words."
+    condition     = can(regex("^[a-z][a-z0-9]*$", var.workload))
+    error_message = "workload must be lower-case letters and digits."
   }
 }
 variable "environment" {
   type        = string
-  description = "The environment word in every resource name and tag, matching the subscription the appliance is deployed to: for example demo, dev or prod. No default: a name cannot be changed later without re-creating the resource."
+  description = "The environment word in every resource name and tag: prod, dev, test, stage, dr or sbx. No default: a name cannot be changed later without re-creating the resource."
   validation {
-    condition     = can(regex("^[a-z0-9]{2,8}$", var.environment))
-    error_message = "environment must be 2 to 8 lower-case letters or digits."
+    condition     = contains(["prod", "dev", "test", "stage", "dr", "sbx"], var.environment)
+    error_message = "environment must be one of the naming convention's words: prod, dev, test, stage, dr or sbx."
   }
 }
 variable "location" {
@@ -196,6 +196,7 @@ variable "custom_domain" {
   default     = ""
 }
 variable "tags" {
-  type    = map(string)
-  default = {}
+  type        = map(string)
+  description = "Extra tags, or other values for the standard ones (owner, costCenter, criticality, dataClassification and so on)."
+  default     = {}
 }

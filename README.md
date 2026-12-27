@@ -168,7 +168,7 @@ terraform -chdir=infrastructure/terraform/appliance-azure init -backend=false; t
 ```
 
 ```powershell
-$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'demo'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
+$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'dev'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
 ```
 
 `plan` needs `auth_enabled = true` (or `external_enabled = false`): an internet-reachable appliance without sign-in is refused by the plan itself. See [Sign-in](#sign-in-microsoft-entra-id) below.
@@ -217,11 +217,33 @@ every budget notification, so the default empty `alert_emails` creates no budget
 states which applies; the plan is covered by `infrastructure/terraform/appliance-azure/tests/budget_notifications.tftest.hcl`). `image_ref` is the digest printed by the `publish-images` workflow; the plan never pulls a
 floating tag. The plan refuses an internet-reachable appliance unless `auth_enabled = true` (Microsoft Entra ID sign-in, see Sign-in) or `external_enabled = false`. `terraform apply` is an owner step after human review.
 
-Everything goes into one resource group that Terraform creates, named `<type>-ca-appliance-<environment>-<region>-01`:
-for `environment = "demo"` in Central US, `rg-ca-appliance-demo-cus-01` holds `id-`, `log-`, `cae-`, `ca-` and (when
-there is one) `budget-ca-appliance-demo-cus-01`. `environment` has no default, because a name cannot be changed later
+Everything goes into one resource group that Terraform creates, named by the
+[HCW naming convention](https://docs.hybridcloudworks.com/standards/naming-convention/) and carrying its seven tags:
+for `environment = "dev"` in Central US, `rg-cont-ca-dev-cus` holds `id-`, `log-`, `cae-`, `ca-` and (when there is
+one) `budget-ca-appliance-dev-cus-01`. `environment` has no default, because a name cannot be changed later
 without re-creating the resource. Two kinds of item cannot live in a resource group: the role assignments, which sit on
 the scopes being assessed, and the Entra registrations, which belong to the tenant.
+
+**Removing it all.** `scripts/Remove-Appliance.ps1` removes everything Terraform created, those two kinds included. It
+works only from Terraform's record of the deployment (`terraform.tfstate`, in the Terraform folder on the PC that
+deployed), so it cannot touch anything else and cannot work without that file. In PowerShell 7, from the repository's
+folder, signed in with `az login`, look first and then remove (`-VarFile` names the settings file you deployed with;
+without it the tool uses `dev.tfvars` if there is one). `-List` also checks that Terraform accepts those settings:
+
+```powershell
+pwsh scripts/Remove-Appliance.ps1 -List -VarFile dev.tfvars
+```
+
+```powershell
+pwsh scripts/Remove-Appliance.ps1 -VarFile dev.tfvars
+```
+
+It stops if the resource group holds something Terraform did not create, asks you to type the group's name, and says
+`Done` only when Azure and Entra answer that each item is gone. Logs and registrations are deleted for good, not kept
+for recovery. It does not unregister Azure services (resource providers), which cost nothing. If it is
+interrupted, run it again: it kept the list and finishes it, and leaves a newer deployment for a run of its own. You need the rights you deployed with, plus Application
+Administrator, Cloud Application Administrator or Global Administrator in Entra to empty the recycle bin. The Container
+Apps environment took Azure 24 minutes to delete in the one real run, so allow half an hour.
 
 The engine is installable on its own, with no cloud SDK, from the wheel attached to each release (the lab edition
 pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.4.0 needs
@@ -453,7 +475,7 @@ or guest of the tenant read the results.
 nothing, and the all-zero digest is the usual plan-only placeholder):
 
 ```powershell
-$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'demo'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
+$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'dev'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
 ```
 
 `alert_emails` is set here so the plan includes the budget. It is optional: the budget needs at least one notification
@@ -510,7 +532,7 @@ from the folder you cloned this repository into (the one that holds `pyproject.t
    double quotes. Without the quotes Terraform answers `Too many command line arguments` and `Invalid target`.
 
 ```powershell
-az login; $sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'sandbox'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_preauthorized_client_ids = '["04b07795-8ddb-461a-bbee-02f9e1bf7b46"]'
+az login; $sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'sbx'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_preauthorized_client_ids = '["04b07795-8ddb-461a-bbee-02f9e1bf7b46"]'
 terraform -chdir=infrastructure/terraform/appliance-azure init -input=false -backend=false; terraform -chdir=infrastructure/terraform/appliance-azure apply "-target=azuread_service_principal.api" "-target=azuread_application_identifier_uri.api" "-target=azuread_app_role_assignment.assigned" "-target=azuread_application_pre_authorized.client"
 ```
 
@@ -521,7 +543,7 @@ terraform -chdir=infrastructure/terraform/appliance-azure init -input=false -bac
 2. Read back what Entra now holds, and check the role and scope exist:
 
 ```powershell
-$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sandbox)' --query '[0].appId' -o tsv; az ad app show --id $app --query '{appRoles: appRoles[].value, scopes: api.oauth2PermissionScopes[].value, tokenVersion: api.requestedAccessTokenVersion, identifierUris: identifierUris}' -o json
+$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sbx)' --query '[0].appId' -o tsv; az ad app show --id $app --query '{appRoles: appRoles[].value, scopes: api.oauth2PermissionScopes[].value, tokenVersion: api.requestedAccessTokenVersion, identifierUris: identifierUris}' -o json
 ```
 
    Expect `appRoles` to be `["Assessment.Read"]` and `scopes` to be `["access_as_user"]` (two different names), `tokenVersion` `2`,
@@ -543,7 +565,7 @@ Start-Process (Get-Process -Id $PID).Path -WorkingDirectory (Get-Location).Path
    `Test-Path pyproject.toml` should print `True` before you go on. Then paste:
 
 ```powershell
-$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sandbox)' --query '[0].appId' -o tsv; $env:CA_SCOPES = '/subscriptions/' + (az account show --query id -o tsv); $env:CA_AUTH_ENABLED = 'true'; $env:CA_AUTH_TENANT_ID = $tenant; $env:CA_AUTH_AUDIENCE = "$app api://$app"; $env:CA_AUTH_AUTHORITY_HOST = 'login.microsoftonline.com'; $env:PORT = '8080'; uv run --extra azure python -m cloud_assessor_appliance
+$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sbx)' --query '[0].appId' -o tsv; $env:CA_SCOPES = '/subscriptions/' + (az account show --query id -o tsv); $env:CA_AUTH_ENABLED = 'true'; $env:CA_AUTH_TENANT_ID = $tenant; $env:CA_AUTH_AUDIENCE = "$app api://$app"; $env:CA_AUTH_AUTHORITY_HOST = 'login.microsoftonline.com'; $env:PORT = '8080'; uv run --extra azure python -m cloud_assessor_appliance
 ```
 
    The first `uv run --extra azure ...` installs the Azure packages into a `.venv` folder in the repository before it
@@ -580,13 +602,13 @@ $tenant = az account show --query tenantId -o tsv; $app = az ad app list --displ
    is done it returns to the prompt:
 
 ```powershell
-$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sandbox)' --query '[0].appId' -o tsv; az login --tenant $tenant --scope "api://$app/access_as_user"
+$tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sbx)' --query '[0].appId' -o tsv; az login --tenant $tenant --scope "api://$app/access_as_user"
 ```
 
    Then the calls. Paste this as a second block, so a sign-in problem shows up before any call:
 
 ```powershell
-$base = 'http://127.0.0.1:8080'; $tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sandbox)' --query '[0].appId' -o tsv
+$base = 'http://127.0.0.1:8080'; $tenant = az account show --query tenantId -o tsv; $app = az ad app list --display-name 'Cloud Assessor appliance (sbx)' --query '[0].appId' -o tsv
 $good = az account get-access-token --tenant $tenant --scope "api://$app/access_as_user" --query accessToken -o tsv
 $wrong = az account get-access-token --tenant $tenant --resource-type arm --query accessToken -o tsv
 "1 health, no token      (expect 200): " + (curl.exe -s -o NUL -w '%{http_code}' "$base/api/health")
@@ -633,7 +655,7 @@ appliance does not answer in time the block stops the appliance and ends your ba
 ```bash
 az login
 sub=$(az account show --query id -o tsv)
-export TF_VAR_environment=sandbox TF_VAR_auth_enabled=true TF_VAR_scope_ids="[\"/subscriptions/$sub\"]" \
+export TF_VAR_environment=sbx TF_VAR_auth_enabled=true TF_VAR_scope_ids="[\"/subscriptions/$sub\"]" \
   TF_VAR_budget_start_date="$(date -u +%Y-%m-01)T00:00:00Z" \
   TF_VAR_image_ref=docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
   TF_VAR_alert_emails="[\"$(az account show --query user.name -o tsv)\"]" \
@@ -641,7 +663,7 @@ export TF_VAR_environment=sandbox TF_VAR_auth_enabled=true TF_VAR_scope_ids="[\"
   TF_VAR_auth_preauthorized_client_ids='["04b07795-8ddb-461a-bbee-02f9e1bf7b46"]'
 terraform -chdir=infrastructure/terraform/appliance-azure init -input=false -backend=false
 terraform -chdir=infrastructure/terraform/appliance-azure apply -target=azuread_service_principal.api -target=azuread_application_identifier_uri.api -target=azuread_app_role_assignment.assigned -target=azuread_application_pre_authorized.client
-tenant=$(az account show --query tenantId -o tsv); app=$(az ad app list --display-name 'Cloud Assessor appliance (sandbox)' --query '[0].appId' -o tsv)
+tenant=$(az account show --query tenantId -o tsv); app=$(az ad app list --display-name 'Cloud Assessor appliance (sbx)' --query '[0].appId' -o tsv)
 CA_SCOPES="/subscriptions/$sub" CA_AUTH_ENABLED=true CA_AUTH_TENANT_ID=$tenant CA_AUTH_AUDIENCE="$app api://$app" CA_AUTH_AUTHORITY_HOST=login.microsoftonline.com PORT=8080 uv run --extra azure python -m cloud_assessor_appliance &
 base=http://127.0.0.1:8080
 ready=0

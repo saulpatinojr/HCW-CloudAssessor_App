@@ -436,21 +436,21 @@ Every dependency is checked against known CVEs by `pip-audit` and `dependency-re
 
 ## 12 Infrastructure changes
 
-Root `infrastructure/terraform/appliance-azure/`, copied from `/home/user/HCW-AzMigrateOrchestrator_App/infrastructure/terraform/appliance-azure/main.tf` and `variables.tf` and reduced to the resources below. Naming follows that root's `local.name = "${var.prefix}-${var.environment}-${var.location_short}"` with `prefix = "ca-appliance"` (was `hcwca` until 2026-12-26), `environment` set per deployment (`prod` in the examples below), `location = "centralus"`, `location_short = "cus"` `[REVIEW REQUIRED]` region.
+Root `infrastructure/terraform/appliance-azure/`, copied from `/home/user/HCW-AzMigrateOrchestrator_App/infrastructure/terraform/appliance-azure/main.tf` and `variables.tf` and reduced to the resources below. Naming follows the HCW naming convention (`local.group_name` and `local.name` in `main.tf`) with `workload = "ca"` (the names began `hcwca` until 2026-12-26), `environment` set per deployment (`prod` in the examples below), `location = "centralus"`, `location_short = "cus"` `[REVIEW REQUIRED]` region.
 
 | Resource | Name | Settings |
 |---|---|---|
-| `azurerm_resource_group.app` | `rg-ca-appliance-prod-cus-01` | tags `application = "cloud-assessor"`, `component = "appliance"` |
+| `azurerm_resource_group.app` | `rg-cont-ca-prod-cus` | the seven standard tags, plus `application = "cloud-assessor"` and `component = "appliance"` |
 | `azurerm_user_assigned_identity.app` | `id-ca-appliance-prod-cus-01` | |
 | `azurerm_role_assignment.reader` | for_each `var.scope_ids` | `role_definition_name = "Reader"`, `principal_id = azurerm_user_assigned_identity.app.principal_id`, `principal_type = "ServicePrincipal"` |
 | `azurerm_role_assignment.cost_reader` | for_each `var.scope_ids` | `role_definition_name = "Cost Management Reader"`, same `principal_id` and `principal_type` |
 | `azurerm_log_analytics_workspace.app` | `log-ca-appliance-prod-cus-01` | `sku = "PerGB2018"`, `retention_in_days = 30` |
-| `azurerm_container_app_environment.app` | `cae-ca-appliance-prod-cus-01` | Consumption (no `infrastructure_subnet_id`, no workload profile) |
+| `azurerm_container_app_environment.app` | `cae-ca-appliance-prod-cus-01` | Consumption (no `infrastructure_subnet_id`; only the "Consumption" profile Azure adds itself) |
 | `azurerm_container_app.api` | `ca-ca-appliance-prod-cus-01` | `revision_mode = "Single"`; `identity { type = "UserAssigned", identity_ids = [azurerm_user_assigned_identity.app.id] }`; `ingress { external_enabled = true, target_port = 8080, transport = "http" }` (TLS terminated by the platform); `template { min_replicas = 1, max_replicas = 1 }`; `container { image = var.image_ref, cpu = 0.5, memory = "1Gi" }` with `liveness_probe { transport = "HTTP", path = "/api/health", port = 8080, interval_seconds = 30 }` and `readiness_probe { transport = "HTTP", path = "/api/health", port = 8080 }` (Container Apps ignores the Dockerfile `HEALTHCHECK`); env `CA_SCOPES = join(",", var.scope_ids)`, `AZURE_CLIENT_ID = azurerm_user_assigned_identity.app.client_id`, `CA_REFRESH_MINUTES`, `CA_PUBLIC_RESULTS = tostring(var.public_results)` (default `"false"`), `CA_FRAME_ANCESTORS = "'none'"`, `PORT = "8080"` |
 | `azurerm_consumption_budget_resource_group.app` | `budget-ca-appliance-prod-cus-01` | `amount = var.monthly_budget`, `time_grain = "Monthly"`, notifications at 80 and 100 percent `Actual`, `dynamic "notification"` only when `var.alert_emails` is non-empty |
 | `azurerm_container_app_custom_domain.app` | optional | created only when `var.custom_domain != ""`; managed certificate `[VERIFY]` provider support at authoring |
 
-Variables: `prefix`, `environment`, `location`, `location_short`, `image_ref` (digest form `docker.io/hybridcloudworks/hcw-cloud-assessor-appliance@sha256:...`, no default, so a plan never pulls a floating tag), `scope_ids` (list, no default), `refresh_minutes` (default `60`), `public_results` (bool, default `false`; the owner sets `true` only as a separate step, not yet taken; R-006 and the access decision are both recorded), `monthly_budget` (default `50`), `alert_emails` (list, default `[]`), `custom_domain` (default `""`), `tags`. Outputs: `app_fqdn`, `identity_client_id`, `identity_principal_id`, `resource_group_name`.
+Variables: `workload`, `environment`, `location`, `location_short`, `image_ref` (digest form `docker.io/hybridcloudworks/hcw-cloud-assessor-appliance@sha256:...`, no default, so a plan never pulls a floating tag), `scope_ids` (list, no default), `refresh_minutes` (default `60`), `public_results` (bool, default `false`; the owner sets `true` only as a separate step, not yet taken; R-006 and the access decision are both recorded), `monthly_budget` (default `50`), `alert_emails` (list, default `[]`), `custom_domain` (default `""`), `tags`. Outputs: `app_fqdn`, `identity_client_id`, `identity_principal_id`, `resource_group_name`.
 
 Scale-to-zero note (owner option, not the default): setting `min_replicas = 0` saves the idle cost but drops the in-memory snapshot; the first visitor after idle waits for a cold collection (10 to 30 s, longer with cost) `[VERIFY cost]`.
 
@@ -524,7 +524,7 @@ Steps 1 to 7 are engineering; 8 needs the Docker Hub variables; 11 needs R-002. 
 | Core adoption | `git revert` of the subtree commit | The AddOn keeps its seed until step 10 of section 15 |
 | Core `0.2.0` (`cost-evidence`) | Revert; re-release as `0.2.1` without the kind | Catalog entries using the kind are removed in the same commit; the lab is unaffected either way |
 | Appliance image | Previous digest in `image_ref`; `terraform plan` then owner `apply` | Minutes |
-| Terraform | `terraform destroy` of `rg-ca-appliance-prod-cus-01` as the last resort; role assignments are removed with it | No data to lose; the snapshot is in memory |
+| Terraform | `terraform destroy` of `rg-cont-ca-prod-cus` as the last resort; role assignments are removed with it | No data to lose; the snapshot is in memory |
 | AddOn pin | Revert the `core-update` PR; the previous tag still exists | One PR |
 | Governance | Delete this file and the README row; the wiki page holds the content after the first release | |
 | Data | None; both editions hold nothing beyond memory | A restart is a purge |
@@ -662,7 +662,7 @@ Then, in a second prompt, `Invoke-RestMethod http://127.0.0.1:8080/api/health | 
 Role assignments after an owner `apply` (PowerShell; the principal id is read from the deployed identity):
 
 ```powershell
-$id = az identity show -g rg-ca-appliance-prod-cus-01 -n id-ca-appliance-prod-cus-01 -o json | ConvertFrom-Json; az role assignment list --assignee $id.principalId --all -o json | ConvertFrom-Json | Select-Object roleDefinitionName, scope
+$id = az identity show -g rg-cont-ca-prod-cus -n id-ca-appliance-prod-cus-01 -o json | ConvertFrom-Json; az role assignment list --assignee $id.principalId --all -o json | ConvertFrom-Json | Select-Object roleDefinitionName, scope
 ```
 
 Expected: two rows per scope, `Reader` and `Cost Management Reader`, and nothing else.
