@@ -440,7 +440,7 @@ Root `infrastructure/terraform/appliance-azure/`, copied from `/home/user/HCW-Az
 
 | Resource | Name | Settings |
 |---|---|---|
-| `azurerm_resource_group.app` | `rg-cont-ca-prod-cus` | tags `application = "cloud-assessor"`, `component = "appliance"` |
+| `azurerm_resource_group.app` | `rg-cont-ca-prod-cus` | the seven standard tags, plus `application = "cloud-assessor"` and `component = "appliance"` |
 | `azurerm_user_assigned_identity.app` | `id-ca-appliance-prod-cus-01` | |
 | `azurerm_role_assignment.reader` | for_each `var.scope_ids` | `role_definition_name = "Reader"`, `principal_id = azurerm_user_assigned_identity.app.principal_id`, `principal_type = "ServicePrincipal"` |
 | `azurerm_role_assignment.cost_reader` | for_each `var.scope_ids` | `role_definition_name = "Cost Management Reader"`, same `principal_id` and `principal_type` |

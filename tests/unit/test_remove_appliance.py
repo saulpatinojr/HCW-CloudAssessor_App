@@ -43,7 +43,14 @@ $global:gone = $env:T_GONE -eq '1'; $global:token = 0; $global:asked = 0; $globa
 function Say($Text) { Write-Host "CALL $Text" }
 function terraform {
     $global:LASTEXITCODE = 0
-    if ($args -contains 'show') { return ($global:gone ? '{"format_version":"1.0"}' : $env:T_STATE) }
+    if ($args -contains 'show') {
+        return ($global:gone -and $env:T_CASE -ne 'newer' ? '{"format_version":"1.0"}' : $env:T_STATE)
+    }
+    if ($args -contains 'plan') {
+        if ($env:T_CASE -eq 'bad-settings') { $global:LASTEXITCODE = 1; return 'Error: Invalid value for variable' }
+        return
+    }
+    Say "terraform $args"
     Say "destroy sub=$env:ARM_SUBSCRIPTION_ID tenant=$env:ARM_TENANT_ID args=[$env:TF_CLI_ARGS_destroy]"
     if ($env:T_CASE -eq 'destroy-fails') { $global:LASTEXITCODE = 1; return }
     if ($env:T_CASE -eq 'destroy-fails-once' -and ++$global:tries -eq 1) { $global:LASTEXITCODE = 1; return }
@@ -67,7 +74,7 @@ function Invoke-WebRequest {
     $old = $Headers.Authorization -in 'Bearer token1', 'Bearer token2', 'Bearer token3', 'Bearer token4'
     if ($env:T_CASE -eq 'expired' -and $old) { return & $code 401 }
     if ($Method -eq 'Delete') {
-        Say "purge $Uri"
+        Say "$($bin ? 'purge' : 'delete') $Uri"
         if ($env:T_CASE -eq 'purge-forbidden') { return & $code 403 }
         $global:purged += $Uri; return & $code 204
     }
@@ -75,6 +82,8 @@ function Invoke-WebRequest {
         if ($env:T_CASE -eq 'late-bin' -and ++$global:asked -le 4) { return & $code 404 }
         return & $code ($Uri -in $global:purged ? 404 : 200)
     }
+    $deleted = $Uri -in $global:purged
+    if ($env:T_CASE -eq 'forgotten' -and $Uri -notlike '*rg-cont*') { return & $code ($deleted ? 404 : 200) }
     return & $code ($env:T_CASE -eq 'still-there' ? 200 : 404)
 }
 """
@@ -108,6 +117,7 @@ def run(tmp_path):
         return done.returncode, done.stdout + done.stderr
 
     go.record = record
+    go.folder = tmp_path
     go.pending = tmp_path / "terraform.tfstate.removing"
     return go
 
@@ -207,3 +217,50 @@ def test_only_entra_items_left_needs_the_subscription_named(run):
     assert code == 9 and "-SubscriptionId" in out and "CALL" not in out, out
     code, out = run("-Force", f"-SubscriptionId {SUB.split('/')[2]}", state=state, answer="")
     assert code == 0 and "Done: all 2 items" in out, out
+
+
+def test_what_terraform_forgot_is_deleted_by_its_own_id_but_never_the_group(run):
+    code, out = run("-Force", case="forgotten")
+    finished(run, code, out)
+    assert "delete https://graph.microsoft.com/v1.0/applications/app-1" in out
+    assert "delete https://graph.microsoft.com/v1.0/servicePrincipals/sp-1" in out
+    assert f"delete https://management.azure.com{ROLE}" in out
+    code, out = run("-Force", case="still-there")
+    assert code == 9 and f"delete https://management.azure.com{GROUP}?" not in out, out
+
+
+def test_settings_that_cannot_work_stop_it_before_anything_is_asked_or_written(run):
+    code, out = run("-List", "-VarFile missing.tfvars")
+    assert code == 9 and "no settings file missing.tfvars" in out, out
+    code, out = run("-Force", case="bad-settings")
+    assert code == 9 and "Invalid value for variable" in out and "CALL" not in out, out
+    assert not run.pending.exists()
+
+
+def test_the_settings_file_is_found_and_an_old_environment_word_does_not_block(run):
+    code, out = run("-Force")
+    assert code == 0 and "-var-file" not in out and "-var=environment=dev" in out, out
+    (run.folder / "dev.tfvars").write_text("")
+    code, out = run("-Force")
+    assert code == 0 and "-var-file=dev.tfvars -var=environment=dev" in out, out
+
+
+def test_a_newer_deployment_is_left_alone_while_an_old_removal_is_finished(run):
+    code, out = run("-Force", case="purge-forbidden")
+    assert code == 9 and run.pending.exists(), out
+    newer = json.loads(json.dumps(STATE).replace("rg-cont-ca-dev-cus", "rg-cont-ca-test-cus").replace("-1", "-2"))
+    newer = json.loads(json.dumps(newer).replace("000000000009", "000000000008"))
+    code, out = run("-Force", gone=True, case="newer", state=newer)
+    finished(run, code, out)
+    assert "CALL terraform" not in out and "newer deployment is still there" in out, out
+
+
+def test_a_damaged_list_is_not_taken_for_nothing_to_do(run):
+    run.pending.write_text("")
+    code, out = run(state={"format_version": "1.0"})
+    assert code == 9 and "damaged" in out, out
+
+
+def test_a_registration_recorded_without_its_object_id_is_still_purged(run):
+    state = json.loads(json.dumps(STATE).replace('"object_id": "sp-1"', '"object_id": null'))
+    finished(run, *run("-Force", state=state))

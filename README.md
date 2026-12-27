@@ -227,7 +227,8 @@ the scopes being assessed, and the Entra registrations, which belong to the tena
 **Removing it all.** `scripts/Remove-Appliance.ps1` removes everything Terraform created, those two kinds included. It
 works only from Terraform's record of the deployment (`terraform.tfstate`, in the Terraform folder on the PC that
 deployed), so it cannot touch anything else and cannot work without that file. In PowerShell 7, from the repository's
-folder, signed in with `az login`, look first and then remove (`-VarFile` names the settings file you deployed with):
+folder, signed in with `az login`, look first and then remove (`-VarFile` names the settings file you deployed with;
+without it the tool uses `dev.tfvars` if there is one). `-List` also checks that Terraform accepts those settings:
 
 ```powershell
 pwsh scripts/Remove-Appliance.ps1 -List -VarFile dev.tfvars
@@ -240,7 +241,7 @@ pwsh scripts/Remove-Appliance.ps1 -VarFile dev.tfvars
 It stops if the resource group holds something Terraform did not create, asks you to type the group's name, and says
 `Done` only when Azure and Entra answer that each item is gone. Logs and registrations are deleted for good, not kept
 for recovery. It does not unregister Azure services (resource providers), which cost nothing. If it is
-interrupted, run it again: it kept the list and finishes it. You need the rights you deployed with, plus Application
+interrupted, run it again: it kept the list and finishes it, and leaves a newer deployment for a run of its own. You need the rights you deployed with, plus Application
 Administrator, Cloud Application Administrator or Global Administrator in Entra to empty the recycle bin. The Container
 Apps environment took Azure 24 minutes to delete in the one real run, so allow half an hour.
 
