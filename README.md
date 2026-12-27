@@ -239,7 +239,10 @@ pwsh scripts/Remove-Appliance.ps1 -VarFile dev.tfvars
 
 It stops if the resource group holds something Terraform did not create, asks you to type the group's name, and says
 `Done` only when Azure and Entra answer that each item is gone. Logs and registrations are deleted for good, not kept
-for recovery. It does not unregister Azure services (resource providers), which cost nothing.
+for recovery. It does not unregister Azure services (resource providers), which cost nothing. If it is
+interrupted, run it again: it kept the list and finishes it. You need the rights you deployed with, plus Application
+Administrator, Cloud Application Administrator or Global Administrator in Entra to empty the recycle bin. The Container
+Apps environment took Azure 24 minutes to delete in the one real run, so allow half an hour.
 
 The engine is installable on its own, with no cloud SDK, from the wheel attached to each release (the lab edition
 pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.4.0 needs
