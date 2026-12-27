@@ -22,6 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`terraform plan` no longer switches on dozens of Azure services in the subscription.** The `azurerm` provider's
+  default registers a long list of resource providers, and it does so during `plan`. Only the four the appliance uses
+  are registered now (`Microsoft.App`, `Microsoft.Consumption`, `Microsoft.ManagedIdentity`,
+  `Microsoft.OperationalInsights`), and only when they are not already. Found on the first plan against a real
+  subscription, which created no resources.
+
 ## [0.4.0] - 2026-12-26
 
 The first release a person can use from a browser: the appliance's page signs people in with Microsoft Entra ID. It is

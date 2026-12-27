@@ -15,8 +15,17 @@ terraform {
   }
 }
 
+# By default the provider registers dozens of Azure services in the subscription, and it does so during `plan`. Only
+# the ones used here are registered, and only when they are not already.
 provider "azurerm" {
   features {}
+  resource_provider_registrations = "none"
+  resource_providers_to_register = [
+    "Microsoft.App",
+    "Microsoft.Consumption",
+    "Microsoft.ManagedIdentity",
+    "Microsoft.OperationalInsights",
+  ]
 }
 
 # Used only by auth.tf, and only when auth_enabled and auth_create_app_registration are both true.

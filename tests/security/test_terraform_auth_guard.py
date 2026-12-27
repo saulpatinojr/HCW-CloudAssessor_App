@@ -261,3 +261,15 @@ def test_readme_documents_how_to_turn_sign_in_on_and_how_to_verify_it(needle):
     assert needle in readme
     assert "NOT verified" in readme
     assert "dangerously_allow_unauthenticated_external_ingress" in readme
+
+
+def test_a_plan_registers_only_the_azure_services_the_appliance_uses():
+    """The provider's default registers dozens of resource providers in the subscription, during `plan`."""
+    provider = _block(_read("main.tf"), 'provider "azurerm"')
+    assert re.search(r'resource_provider_registrations\s*=\s*"none"', provider)
+    assert set(re.findall(r'"(Microsoft\.\w+)"', provider)) == {
+        "Microsoft.App",
+        "Microsoft.Consumption",
+        "Microsoft.ManagedIdentity",
+        "Microsoft.OperationalInsights",
+    }
