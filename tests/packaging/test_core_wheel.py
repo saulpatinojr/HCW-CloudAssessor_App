@@ -46,7 +46,7 @@ def sdist(dist):
 
 
 def test_wheel_name_version_and_catalog(wheel):
-    assert wheel.name.startswith("cloud_assessor_core-0.3.2-")
+    assert wheel.name.startswith("cloud_assessor_core-0.4.0-")
     names = zipfile.ZipFile(wheel).namelist()
     for name in ("criteria.json", "schema.json", "scoring.json"):
         assert f"cloud_assessor_core/catalog_data/{name}" in names
