@@ -223,6 +223,23 @@ there is one) `budget-ca-appliance-demo-cus-01`. `environment` has no default, b
 without re-creating the resource. Two kinds of item cannot live in a resource group: the role assignments, which sit on
 the scopes being assessed, and the Entra registrations, which belong to the tenant.
 
+**Removing it all.** `scripts/Remove-Appliance.ps1` removes everything Terraform created, those two kinds included. It
+works only from Terraform's record of the deployment (`terraform.tfstate`, in the Terraform folder on the PC that
+deployed), so it cannot touch anything else and cannot work without that file. In PowerShell 7, from the repository's
+folder, signed in with `az login`, look first and then remove (`-VarFile` names the settings file you deployed with):
+
+```powershell
+pwsh scripts/Remove-Appliance.ps1 -List -VarFile demo.tfvars
+```
+
+```powershell
+pwsh scripts/Remove-Appliance.ps1 -VarFile demo.tfvars
+```
+
+It stops if the resource group holds something Terraform did not create, asks you to type the group's name, and says
+`Done` only when Azure and Entra answer that each item is gone. Logs and registrations are deleted for good, not kept
+for recovery. It does not unregister Azure services (resource providers), which cost nothing.
+
 The engine is installable on its own, with no cloud SDK, from the wheel attached to each release (the lab edition
 pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.4.0 needs
 Python 3.15.2 or a later 3.15 release, 0.3.2 installs on Python 3.14.6 or newer, and 0.3.0 and earlier on Python 3.14

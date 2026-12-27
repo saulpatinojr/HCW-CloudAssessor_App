@@ -22,8 +22,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/Remove-Appliance.ps1` removes a deployment completely**: the resource group and what is in it, the role
+  assignments and the Entra registrations, recycle bin included. It works only from Terraform's own record, reads the
+  subscription and tenant from it, stops when the group holds anything else, and confirms each item is gone. Tested
+  with stand-ins; `-List` was also run against a real deployment. Removed logs are no longer kept for 14 days.
+
 ### Fixed
 
+- **A second `terraform plan` shows no changes.** Azure adds a "Consumption" workload profile to every new Container
+  Apps environment, and the configuration did not mention it, so each plan tried to remove it.
 - **`terraform plan` no longer switches on dozens of Azure services in the subscription.** The `azurerm` provider's
   default registers a long list of resource providers, and it does so during `plan`. Only the four the appliance uses
   are registered now (`Microsoft.App`, `Microsoft.Consumption`, `Microsoft.ManagedIdentity`,

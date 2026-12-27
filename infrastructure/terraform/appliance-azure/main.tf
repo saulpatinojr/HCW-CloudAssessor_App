@@ -18,7 +18,12 @@ terraform {
 # By default the provider registers dozens of Azure services in the subscription, and it does so during `plan`. Only
 # the ones used here are registered, and only when they are not already.
 provider "azurerm" {
-  features {}
+  features {
+    # Without this a removed workspace, logs included, stays recoverable for 14 days (scripts/Remove-Appliance.ps1).
+    log_analytics_workspace {
+      permanently_delete_on_destroy = true
+    }
+  }
   resource_provider_registrations = "none"
   resource_providers_to_register = [
     "Microsoft.App",
@@ -81,13 +86,19 @@ resource "azurerm_log_analytics_workspace" "app" {
   tags                = local.tags
 }
 
-# Consumption environment: no infrastructure subnet, no workload profile (CONTRACT-DECISIONS item 21).
+# Consumption only: no infrastructure subnet and no dedicated profile (CONTRACT-DECISIONS item 21). Azure adds the
+# "Consumption" profile to every new environment, so it is written down here: left out, each plan tries to remove it.
 resource "azurerm_container_app_environment" "app" {
   name                       = "cae-${local.name}-01"
   location                   = var.location
   resource_group_name        = azurerm_resource_group.app.name
   log_analytics_workspace_id = azurerm_log_analytics_workspace.app.id
   tags                       = local.tags
+
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app" "api" {
@@ -95,6 +106,7 @@ resource "azurerm_container_app" "api" {
   container_app_environment_id = azurerm_container_app_environment.app.id
   resource_group_name          = azurerm_resource_group.app.name
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   tags                         = local.tags
 
   lifecycle {
