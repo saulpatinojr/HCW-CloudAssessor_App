@@ -224,15 +224,15 @@ without re-creating the resource. Two kinds of item cannot live in a resource gr
 the scopes being assessed, and the Entra registrations, which belong to the tenant.
 
 The engine is installable on its own, with no cloud SDK, from the wheel attached to each release (the lab edition
-pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.3.2 installs on
-Python 3.14.6 or newer, 0.3.0 and earlier on Python 3.14 only (no 0.3.1 was published), and the next release needs
-Python 3.15.2 or a later 3.15 release. The command is the same in bash and PowerShell:
+pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.4.0 needs
+Python 3.15.2 or a later 3.15 release, 0.3.2 installs on Python 3.14.6 or newer, and 0.3.0 and earlier on Python 3.14
+only (no 0.3.1 was published). The command is the same in bash and PowerShell:
 
 ```bash
-python -m pip install https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases/download/v0.3.2/cloud_assessor_core-0.3.2-py3-none-any.whl
+python -m pip install https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases/download/v0.4.0/cloud_assessor_core-0.4.0-py3-none-any.whl
 ```
 
-Replace `v0.3.2` and `0.3.2` together to install another release; the list is on the
+Replace `v0.4.0` and `0.4.0` together to install another release; the list is on the
 [releases page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases).
 
 **Checking where a wheel was built.** Every release build is attested: the workflow run signs a statement (its
@@ -246,7 +246,7 @@ command can check a download without asking GitHub for the proof. Both need the
 the downloaded files:
 
 ```bash
-gh attestation verify cloud_assessor_core-0.3.2-py3-none-any.whl --repo saulpatinojr/HCW-CloudAssessor_App
+gh attestation verify cloud_assessor_core-0.4.0-py3-none-any.whl --repo saulpatinojr/HCW-CloudAssessor_App
 ```
 
 ```bash

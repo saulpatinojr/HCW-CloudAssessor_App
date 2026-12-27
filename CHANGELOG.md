@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+The first release a person can use from a browser: the appliance's page signs people in with Microsoft Entra ID. It is
+still **not production**, results stay behind `CA_PUBLIC_RESULTS` (default `false`), and nothing here has run against a
+real tenant yet. The engine wheel needs Python 3.15.2 or a later 3.15 release.
+
 ### Fixed
 
 - **The appliance's report no longer calls itself the lab edition or its live read an export.** `report.md`,
