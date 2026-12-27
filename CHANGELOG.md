@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Names and tags follow the written HCW standard.** 0.4.0 copied an older sibling pattern. The resource group is now
+  `rg-cont-ca-<environment>-<region>` (was `rg-ca-appliance-<environment>-<region>-01`), every resource carries the
+  seven standard tags, `environment` accepts only the convention's words (prod, dev, test, stage, dr, sbx), and the
+  `prefix` input is now `workload`. An existing deployment is re-created by this; remove it first with the new tool.
+
 ### Added
 
 - **`scripts/Remove-Appliance.ps1` removes a deployment completely**: the resource group and what is in it, the role

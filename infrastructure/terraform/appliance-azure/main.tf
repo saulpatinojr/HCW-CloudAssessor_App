@@ -37,17 +37,34 @@ provider "azurerm" {
 provider "azuread" {}
 
 locals {
-  # <type>-<short name>-<job>-<environment>-<region>-01. Everything Azure lets live in a resource group is in the one
-  # below. Role assignments sit on the assessed scopes and Entra registrations in the tenant: neither can be in a group.
-  name     = "${var.prefix}-${var.environment}-${var.location_short}"
-  app_name = "ca-${local.name}-01"
-  tags     = merge({ application = "cloud-assessor", component = "appliance", environment = var.environment }, var.tags)
+  # HCW naming convention (https://docs.hybridcloudworks.com/standards/naming-convention/). The group is
+  # rg-<segment>-<workload>-<environment>-<region> with no instance number ("cont" is Containers); what is in it is
+  # <type>-<workload>-<purpose>-<environment>-<region>-01. Everything that can be in a resource group is in this one:
+  # role assignments sit on the assessed scopes and Entra registrations in the tenant.
+  name       = "${var.workload}-appliance-${var.environment}-${var.location_short}"
+  group_name = "rg-cont-${var.workload}-${var.environment}-${var.location_short}"
+  app_name   = "ca-${local.name}-01"
+  # The seven tags of the HCW IaC repository standard, then two of this application's own. var.tags overrides any.
+  tags = merge(
+    {
+      workload           = var.workload
+      environment        = var.environment
+      owner              = "platform"
+      costCenter         = "content-platform"
+      managedBy          = "terraform"
+      criticality        = "low"
+      dataClassification = "internal"
+      application        = "cloud-assessor"
+      component          = "appliance"
+    },
+    var.tags,
+  )
   # Normalised once: role assignment scopes and CA_SCOPES compare case-insensitively, and toset() does not.
   scope_ids = toset([for s in var.scope_ids : lower(s)])
 }
 
 resource "azurerm_resource_group" "app" {
-  name     = "rg-${local.name}-01"
+  name     = local.group_name
   location = var.location
   tags     = local.tags
 }
@@ -125,7 +142,7 @@ resource "azurerm_container_app" "api" {
     }
     precondition {
       condition     = length(local.app_name) <= 32
-      error_message = "The Container App name is longer than Azure's 32 characters: shorten prefix, environment or location_short."
+      error_message = "The Container App name is longer than Azure's 32 characters: shorten workload or location_short."
     }
     precondition {
       condition     = !local.auth_create_registration || var.auth_client_id == ""

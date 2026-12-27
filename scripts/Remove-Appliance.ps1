@@ -16,7 +16,7 @@
 [CmdletBinding()]
 param(
     # The settings file the deployment was made with, in the Terraform folder.
-    [string]$VarFile = 'demo.tfvars',
+    [string]$VarFile = 'dev.tfvars',
     # Show what would be removed, then stop.
     [switch]$List,
     # Do not ask for the resource group's name. The other checks still run.

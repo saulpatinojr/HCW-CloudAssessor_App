@@ -13,8 +13,8 @@ PWSH = shutil.which("pwsh")
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell 7 is required")
 
 SUB = "/subscriptions/00000000-0000-0000-0000-000000000001"
-GROUP = f"{SUB}/resourceGroups/rg-ca-appliance-demo-cus-01"
-APP = f"{GROUP}/providers/Microsoft.App/containerApps/ca-ca-appliance-demo-cus-01"
+GROUP = f"{SUB}/resourceGroups/rg-cont-ca-dev-cus"
+APP = f"{GROUP}/providers/Microsoft.App/containerApps/ca-ca-appliance-dev-cus-01"
 ROLE = f"{SUB}/providers/Microsoft.Authorization/roleAssignments/00000000-0000-0000-0000-000000000009"
 
 
@@ -26,8 +26,8 @@ STATE = {
     "values": {
         "root_module": {
             "resources": [
-                _item("azurerm_resource_group", id=GROUP, name="rg-ca-appliance-demo-cus-01"),
-                _item("azurerm_container_app", id=APP, name="ca-ca-appliance-demo-cus-01"),
+                _item("azurerm_resource_group", id=GROUP, name="rg-cont-ca-dev-cus"),
+                _item("azurerm_container_app", id=APP, name="ca-ca-appliance-dev-cus-01"),
                 _item("azurerm_role_assignment", id=ROLE, name="role", role_definition_name="Reader"),
                 _item("azuread_application", id="/applications/app-1", object_id="app-1", display_name="Pane"),
                 _item("azuread_service_principal", id="/servicePrincipals/sp-1", object_id="sp-1", display_name="Pane"),
@@ -64,7 +64,7 @@ function Invoke-WebRequest {
 """
 
 
-def run(*args, state=STATE, group=(APP,), answer="rg-ca-appliance-demo-cus-01", destroy="", after="", accounts=True):
+def run(*args, state=STATE, group=(APP,), answer="rg-cont-ca-dev-cus", destroy="", after="", accounts=True):
     known = {"id": SUB.split("/")[2], "tenantId": "00000000-0000-0000-0000-000000000002", "name": "sample"}
     script = ROOT / "scripts" / "Remove-Appliance.ps1"
     command = (
