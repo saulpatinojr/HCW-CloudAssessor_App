@@ -34,7 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`scripts/Remove-Appliance.ps1` removes a deployment completely**: the resource group and what is in it, the role
   assignments and the Entra registrations, recycle bin included. It works only from Terraform's own record, reads the
   subscription and tenant from it, stops when the group holds anything else, and confirms each item is gone. Tested
-  with stand-ins and by removing a real deployment. Removed logs are no longer kept for 14 days.
+  with stand-ins; an earlier draft removed a real deployment, this final version has not yet. Removed logs are no longer kept for 14 days.
 
 ### Fixed
 
