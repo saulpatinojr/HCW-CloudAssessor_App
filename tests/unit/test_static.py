@@ -17,6 +17,9 @@ def test_pane_is_served_with_the_edition_switch(client):
         "copied from hcw-cloudassessor_addon", "copied from HCW-CloudAssessor_AddOn"
     )
     assert client.get("/theme.css").status_code == 200 and client.get("/styles.css").status_code == 200
+    font = client.get("/figtree.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert client.get("/logo.svg").headers["content-type"] == "image/svg+xml"
     assert client.get("/nope.html").status_code == 404 and client.get("/web").status_code == 404
     assert client.get("/..%2Fpyproject.toml").status_code == 404 and client.get("/../pyproject.toml").status_code == 404
     assert client.get("/api/index.html").status_code == 404
@@ -24,6 +27,8 @@ def test_pane_is_served_with_the_edition_switch(client):
 
 def test_pane_has_no_credential_inputs_and_no_vendor_names():
     for path in WEB.glob("*"):
+        if path.suffix == ".woff2":
+            continue
         text = path.read_text(encoding="utf-8")
         assert 'type="password"' not in text and "type='password'" not in text, path
         assert "<input" not in text or ('type="file"' in text and 'type="search"' in text)
@@ -35,7 +40,16 @@ def test_pane_has_no_credential_inputs_and_no_vendor_names():
 
 def test_pane_matches_the_addon_copy_except_the_edition_switch():
     """The lab files are the same set; styles are untouched (the switch lives in index.html and app.js only)."""
-    assert sorted(p.name for p in WEB.iterdir()) == ["app.js", "index.html", "styles.css", "theme.css"]
+    assert sorted(p.name for p in WEB.iterdir()) == [
+        "app.js",
+        "figtree-OFL.txt",
+        "figtree.woff2",
+        "index.html",
+        "logo.svg",
+        "places.js",
+        "styles.css",
+        "theme.css",
+    ]
     assert (WEB / "theme.css").read_text(encoding="utf-8").count("hybridcloudworks") >= 0
     assert "edition" not in (WEB / "styles.css").read_text(encoding="utf-8").lower()
     assert Path(WEB / "theme.css").stat().st_size > 0
