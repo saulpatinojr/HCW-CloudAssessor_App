@@ -127,8 +127,13 @@ if ($current) {
         $env:ARM_TENANT_ID = $account.tenantId
         $env:TF_CLI_ARGS = $null
         $env:TF_CLI_ARGS_destroy = $null
-        terraform "-chdir=$dir" destroy -input=false -auto-approve "-var-file=$VarFile"
-        $code = $LASTEXITCODE
+        # Twice at most: Entra sometimes answers "not found" for an item it still has, and a second pass gets past that.
+        foreach ($attempt in 1, 2) {
+            terraform "-chdir=$dir" destroy -input=false -auto-approve "-var-file=$VarFile"
+            $code = $LASTEXITCODE
+            if ($code -eq 0) { break }
+            if ($attempt -eq 1) { Write-Host 'Terraform stopped early. Trying once more in 20 seconds.'; Start-Sleep -Seconds 20 }
+        }
     }
     finally { foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $before[$n]) } }
     if ($code -ne 0) { throw 'Terraform stopped before everything was removed. The list is kept: run this again to finish.' }

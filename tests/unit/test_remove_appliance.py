@@ -39,13 +39,14 @@ STATE = {
 }
 
 STUBS = r"""
-$global:gone = $env:T_GONE -eq '1'; $global:token = 0; $global:asked = 0; $global:purged = @()
+$global:gone = $env:T_GONE -eq '1'; $global:token = 0; $global:asked = 0; $global:tries = 0; $global:purged = @()
 function Say($Text) { Write-Host "CALL $Text" }
 function terraform {
     $global:LASTEXITCODE = 0
     if ($args -contains 'show') { return ($global:gone ? '{"format_version":"1.0"}' : $env:T_STATE) }
     Say "destroy sub=$env:ARM_SUBSCRIPTION_ID tenant=$env:ARM_TENANT_ID args=[$env:TF_CLI_ARGS_destroy]"
     if ($env:T_CASE -eq 'destroy-fails') { $global:LASTEXITCODE = 1; return }
+    if ($env:T_CASE -eq 'destroy-fails-once' -and ++$global:tries -eq 1) { $global:LASTEXITCODE = 1; return }
     $global:gone = $true
 }
 function az {
@@ -181,6 +182,12 @@ def test_an_interrupted_removal_never_says_done_and_the_next_run_finishes_it(run
     code, out = run("-Force", gone=True)  # Terraform's record is empty by now: only the kept list knows the items
     finished(run, code, out)
     assert "CALL destroy" not in out
+
+
+def test_a_passing_error_from_entra_is_retried_once(run):
+    code, out = run("-Force", case="destroy-fails-once")
+    finished(run, code, out)
+    assert out.count("CALL destroy") == 2
 
 
 def test_a_half_finished_destroy_still_purges_what_terraform_already_forgot(run):
