@@ -54,7 +54,7 @@ V1_ISSUER = "https://sts.windows.net/{tenant}/"
 V2_ISSUER = "https://{host}/{tenant}/v2.0"
 JWKS_URL = "https://{host}/{tenant}/discovery/v2.0/keys"
 AUTHORIZE_URL = "https://{host}/{tenant}/oauth2/v2.0/authorize"
-TOKEN_URL = "https://{host}/{tenant}/oauth2/v2.0/token"  # noqa: S105 - an address, not a credential
+CODE_EXCHANGE_URL = "https://{host}/{tenant}/oauth2/v2.0/token"  # noqa: S105 - an address, not a credential
 GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 TOKEN = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$")  # an empty signature is refused by alg
@@ -116,7 +116,7 @@ class AuthConfig:
         return {
             "clientId": self.client_id or "",
             "authorizeUrl": AUTHORIZE_URL.format(host=self.authority_host, tenant=self.tenant_id),
-            "tokenUrl": TOKEN_URL.format(host=self.authority_host, tenant=self.tenant_id),
+            "tokenUrl": CODE_EXCHANGE_URL.format(host=self.authority_host, tenant=self.tenant_id),
             "scope": f"{resource.rstrip('/')}/{self.required_scopes[0]}",
         }
 
