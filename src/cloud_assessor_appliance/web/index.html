@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- copied from HCW-CloudAssessor_AddOn (main, d552c6c) on 2026-10-10; unchanged except the edition switch (app.js selects the
-     upload flow for the lab and the current-assessment flow for the appliance from /api/health.edition). -->
+     upload flow for the lab and the current-assessment flow for the appliance from /api/health.edition) and the appliance's
+     sign-in section (hidden unless /api/health.signInRequired). -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -28,11 +29,21 @@
     Everything is held in memory, is returned only to this browser session, and expires after two hours or when you delete it.
   </p>
 
+  <section class="step" id="step-sign-in" hidden aria-labelledby="h-sign-in">
+    <h2 id="h-sign-in">Sign in</h2>
+    <p class="small">Results are only shown to people who were given access. You sign in on your organization's own Microsoft page; this page never sees your password.</p>
+    <div class="row">
+      <button type="button" id="sign-in">Sign in with Microsoft</button>
+      <span class="small" id="sign-in-note" role="status"></span>
+    </div>
+  </section>
+
   <section class="step" id="step-current" hidden aria-labelledby="h-current">
     <h2 id="h-current">1. Current assessment</h2>
     <p class="small" id="current-summary"></p>
     <div class="row">
       <button type="button" id="refresh">Refresh</button>
+      <button type="button" class="secondary" id="sign-out" hidden>Sign out of this page</button>
       <span class="small" id="refresh-note"></span>
     </div>
   </section>
@@ -91,7 +102,7 @@
 
   <section class="step" id="step-unknown" hidden aria-labelledby="h-unknown">
     <h2 id="h-unknown">Unknown by design</h2>
-    <p class="small">An export shows configuration, not everything. These topics cannot be assessed from it, so the related criteria report "unknown" and lower coverage, never the score.</p>
+    <p class="small" id="unknown-note">An export shows configuration, not everything. These topics cannot be assessed from it, so the related criteria report "unknown" and lower coverage, never the score.</p>
     <ul id="unknown-list"></ul>
   </section>
 

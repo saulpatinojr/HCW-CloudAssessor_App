@@ -6,7 +6,7 @@
 #
 # Pattern copied from HCW-AzMigrateOrchestrator_App/infrastructure/terraform/appliance-azure and reduced. Planned and
 # validated in CI; `apply` is an owner step after human review (section 20). [REVIEW REQUIRED] role assignments,
-# region and prefix before the first apply.
+# region and environment before the first apply.
 terraform {
   required_version = ">= 1.9.0"
   required_providers {
@@ -23,8 +23,11 @@ provider "azurerm" {
 provider "azuread" {}
 
 locals {
-  name = "${var.prefix}-${var.environment}-${var.location_short}"
-  tags = merge({ application = "cloud-assessor", component = "appliance", environment = var.environment }, var.tags)
+  # <type>-<short name>-<job>-<environment>-<region>-01. Everything Azure lets live in a resource group is in the one
+  # below. Role assignments sit on the assessed scopes and Entra registrations in the tenant: neither can be in a group.
+  name     = "${var.prefix}-${var.environment}-${var.location_short}"
+  app_name = "ca-${local.name}-01"
+  tags     = merge({ application = "cloud-assessor", component = "appliance", environment = var.environment }, var.tags)
   # Normalised once: role assignment scopes and CA_SCOPES compare case-insensitively, and toset() does not.
   scope_ids = toset([for s in var.scope_ids : lower(s)])
 }
@@ -79,7 +82,7 @@ resource "azurerm_container_app_environment" "app" {
 }
 
 resource "azurerm_container_app" "api" {
-  name                         = "ca-${local.name}-01"
+  name                         = local.app_name
   container_app_environment_id = azurerm_container_app_environment.app.id
   resource_group_name          = azurerm_resource_group.app.name
   revision_mode                = "Single"
@@ -98,6 +101,14 @@ resource "azurerm_container_app" "api" {
     precondition {
       condition     = !var.auth_enabled || var.auth_create_app_registration || (var.auth_tenant_id != "" && length(var.auth_audiences) > 0)
       error_message = "auth_enabled with auth_create_app_registration = false needs auth_tenant_id and at least one auth_audiences entry: the appliance refuses to start without them."
+    }
+    precondition {
+      condition     = length(local.app_name) <= 32
+      error_message = "The Container App name is longer than Azure's 32 characters: shorten prefix, environment or location_short."
+    }
+    precondition {
+      condition     = !local.auth_create_registration || var.auth_client_id == ""
+      error_message = "auth_client_id only applies when auth_create_app_registration = false: Terraform creates the page's registration itself."
     }
     precondition {
       condition     = local.auth_create_registration || (length(var.auth_assigned_object_ids) == 0 && length(var.auth_preauthorized_client_ids) == 0)

@@ -708,6 +708,7 @@ Proposed by `REFACTOR_APP.md` (sections 13 and 18) at execution on 2026-10-10.
   Terraform `azuread_application`; keep `CA_PUBLIC_RESULTS` as the switch between the two postures. Never a client
   secret: the validation path needs the public keys only.
 - **Status:** Done (2026-10-24, R-009 option b). Implemented in `src/cloud_assessor_appliance/security/entra.py` with tests in `tests/unit/test_entra.py` and `tests/security/test_auth_boundary.py`. Terraform plumbing (`auth.tf`: `azuread_application`, app role and scope, service principal requiring assignment, `CA_AUTH_*` app settings) and a plan-time guard against an unauthenticated public ingress added for ticket CA-3. Still not tested against a real Entra tenant: the owner runs the runbook in `README.md` (Sign-in) in a sandbox tenant.
+- **Follow-up done (2026-12-26):** the page signs people in from the browser (`CA_AUTH_CLIENT_ID`; authorization code with PKCE, token in memory only) and Terraform creates its registration. Tested against a stand-in sign-in server, not a real tenant.
 - **Notes for Future Engineers:** The AzMigrate appliance's Terraform root shows the `azuread_application` and app-role
   shape to copy; keep the pane's `/api/health` flat so the lab is unaffected.
 

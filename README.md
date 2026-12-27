@@ -168,7 +168,7 @@ terraform -chdir=infrastructure/terraform/appliance-azure init -backend=false; t
 ```
 
 ```powershell
-$sub = az account show --query id -o tsv; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
+$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'demo'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
 ```
 
 `plan` needs `auth_enabled = true` (or `external_enabled = false`): an internet-reachable appliance without sign-in is refused by the plan itself. See [Sign-in](#sign-in-microsoft-entra-id) below.
@@ -216,6 +216,12 @@ address, a resource-group budget with 80 and 100 percent notifications to those 
 every budget notification, so the default empty `alert_emails` creates no budget; `terraform output budget_notifications`
 states which applies; the plan is covered by `infrastructure/terraform/appliance-azure/tests/budget_notifications.tftest.hcl`). `image_ref` is the digest printed by the `publish-images` workflow; the plan never pulls a
 floating tag. The plan refuses an internet-reachable appliance unless `auth_enabled = true` (Microsoft Entra ID sign-in, see Sign-in) or `external_enabled = false`. `terraform apply` is an owner step after human review.
+
+Everything goes into one resource group that Terraform creates, named `<type>-ca-appliance-<environment>-<region>-01`:
+for `environment = "demo"` in Central US, `rg-ca-appliance-demo-cus-01` holds `id-`, `log-`, `cae-`, `ca-` and (when
+there is one) `budget-ca-appliance-demo-cus-01`. `environment` has no default, because a name cannot be changed later
+without re-creating the resource. Two kinds of item cannot live in a resource group: the role assignments, which sit on
+the scopes being assessed, and the Entra registrations, which belong to the tenant.
 
 The engine is installable on its own, with no cloud SDK, from the wheel attached to each release (the lab edition
 pins the same file by URL and sha256, because a `git+https` pin cannot be hash-checked). Release 0.3.2 installs on
@@ -356,8 +362,13 @@ secret.
 Results require a sign-in (owner decision, `REVIEW.md` R-009 option b). It is off by default; the `CA_PUBLIC_RESULTS` gate
 is a separate lock and stays off by default whatever the sign-in setting. With `CA_AUTH_ENABLED=true`, every route except
 `GET /api/health` (which stays open and content-free) needs `Authorization: Bearer <access token>` and otherwise answers
-`401 unauthorized` with `WWW-Authenticate: Bearer`. That includes the pane files, so until the pane signs users in, call
-the API directly or put the pane's sign-in in front of it. The appliance holds no secret for this: it checks tokens with
+`401 unauthorized` with `WWW-Authenticate: Bearer`. The one exception is the page itself: when `CA_AUTH_CLIENT_ID` is set,
+its five files and `GET /api/sign-in` (the tenant id, the page's client id, the sign-in addresses and the scope name; no
+secret and no result) load without a token, because a browser needs the page before anyone can sign in. The page then
+sends the person to the tenant's own Microsoft sign-in page (authorization code with
+[PKCE](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow), a one-time proof that replaces a
+secret) and keeps the token in memory only: reloading or closing the tab signs out of the page. Without
+`CA_AUTH_CLIENT_ID` the page needs a token too, so only API callers can use the appliance. The appliance holds no secret for this: it checks tokens with
 the tenant's public signing keys. Reference: [access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)
 and [claims validation](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).
 
@@ -367,6 +378,8 @@ and [claims validation](https://learn.microsoft.com/en-us/entra/identity-platfor
 | `CA_AUTH_TENANT_ID` | yes: the tenant (directory) id | `00000000-0000-0000-0000-000000000000` |
 | `CA_AUTH_AUDIENCE` | yes: the app registration's application (client) id and/or its `api://` URI, space or comma separated | `00000000-0000-0000-0000-000000000000 api://hcw-cloud-assessor` |
 | `CA_AUTH_AUTHORITY_HOST` | yes: the sign-in host name only (builds the issuer and the key address) | `login.microsoftonline.com` |
+| `CA_AUTH_CLIENT_ID` | no: the page's own application (client) id; set it to let people sign in from the browser | `00000000-0000-0000-0000-000000000000` |
+| `CA_AUTH_REQUIRE_ROLE` | no, default `false`: `true` refuses a token that carries only the scope, so only people given the app role get in (Terraform sets `true`) | `true` |
 | `CA_AUTH_JWKS_URL` | no: an `https` address for the signing keys instead of the built one | `https://login.microsoftonline.com/<tenant id>/discovery/v2.0/keys` |
 | `CA_AUTH_CLOCK_SKEW_SECONDS` | no: 0 to 300, default 60 | `60` |
 | `CA_AUTH_REQUIRED_ROLES` / `CA_AUTH_REQUIRED_SCOPES` | no: the app role (`roles`) or delegated scope (`scp`) a token must carry; the defaults are the role `Assessment.Read` and the scope `access_as_user` (two different values, because Entra needs them unique) | `Assessment.Read` / `access_as_user` |
@@ -409,6 +422,9 @@ with the tenant's public keys. With `auth_enabled = true` Terraform creates, in 
 - a service principal with `app_role_assignment_required = true`, so Entra issues a token for this API only to users,
   groups or managed identities you assigned (`auth_assigned_object_ids`). This is a second lock in front of the
   appliance's own checks;
+- a second registration for the page (`Cloud Assessor pane (<environment>)`): a single-page application with no secret,
+  whose only redirect address is the appliance's own (plus `custom_domain` when set). The API trusts it in advance, so
+  an assigned person should not meet a consent prompt. `terraform output pane_sign_in` prints the address to open;
 - optionally, client applications allowed to request the scope without a consent prompt (`auth_preauthorized_client_ids`,
   empty by default).
 
@@ -417,10 +433,12 @@ with the tenant's public keys. With `auth_enabled = true` Terraform creates, in 
 | `CA_AUTH_ENABLED` | `auth_enabled` (default `false`) |
 | `CA_AUTH_TENANT_ID` | the tenant of the created registration, or `auth_tenant_id` |
 | `CA_AUTH_AUDIENCE` | the registration's client id and its `api://<client id>` URI, or `auth_audiences` |
+| `CA_AUTH_CLIENT_ID` | the page registration's client id, or `auth_client_id`; not set when that is empty |
 | `CA_AUTH_AUTHORITY_HOST` | `auth_authority_host` (default `login.microsoftonline.com`) |
 | `CA_AUTH_CLOCK_SKEW_SECONDS` | `auth_clock_skew_seconds` (default 60) |
 | `CA_AUTH_REQUIRED_ROLES` | `auth_role_value` (default `Assessment.Read`) |
 | `CA_AUTH_REQUIRED_SCOPES` | `auth_scope_value` (default `access_as_user`; must differ from `auth_role_value`) |
+| `CA_AUTH_REQUIRE_ROLE` | `auth_require_role` (default `true`) |
 | `CA_AUTH_JWKS_URL` | not set |
 
 The person who runs `terraform apply` needs the Azure roles they already need, plus the right to create applications
@@ -428,11 +446,14 @@ and assign app roles in Entra: the `Application Administrator` role is normally 
 [authentication guide](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs) lists the Microsoft Graph
 permissions for a service principal. To use a registration that already exists, set `auth_create_app_registration =
 false` with `auth_tenant_id` and `auth_audiences`; nothing is then created in Entra and the inputs are passed through.
+On that registration, turn **Assignment required** on (Entra admin center, Enterprise applications, the application,
+Properties) and give people the `Assessment.Read` role. Without both, `auth_require_role = false` would let any member
+or guest of the tenant read the results.
 `terraform.tfvars.example` shows both. `terraform plan` (PowerShell; reads your `az login` session and creates
 nothing, and the all-zero digest is the usual plan-only placeholder):
 
 ```powershell
-$sub = az account show --query id -o tsv; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
+$sub = az account show --query id -o tsv; $env:TF_VAR_environment = 'demo'; $env:TF_VAR_scope_ids = '["/subscriptions/' + $sub + '"]'; $env:TF_VAR_budget_start_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-01') + 'T00:00:00Z'; $env:TF_VAR_image_ref = 'docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000'; $env:TF_VAR_alert_emails = '["' + (az account show --query user.name -o tsv) + '"]'; $env:TF_VAR_auth_assigned_object_ids = '["' + (az ad signed-in-user show --query id -o tsv) + '"]'; $env:TF_VAR_auth_enabled = 'true'; terraform -chdir=infrastructure/terraform/appliance-azure plan
 ```
 
 `alert_emails` is set here so the plan includes the budget. It is optional: the budget needs at least one notification
@@ -448,7 +469,7 @@ pull request that added this section):
 |------|-----|
 | Token checks: missing, malformed, expired, not yet valid, wrong audience, wrong issuer, wrong tenant, another tenant's token, unknown key id, `alg: none`, HS256 signed with the public key, tampered payload, missing role | `tests/unit/test_entra.py`, with a key pair generated at test time and a local key set |
 | Every route except `GET /api/health` answers `401` without a token | `tests/security/test_auth_boundary.py` |
-| The plan refuses an internet-reachable appliance without sign-in, accepts the two supported postures, rejects the override combined with `public_results`, and wires each `CA_AUTH_*` value | `terraform test` with mock providers (16 plan-only runs); `tests/security/test_terraform_auth_guard.py` (static checks on the HCL, including that no secret resource exists and that no value is both an app role and a scope, which the mock providers cannot see) |
+| The plan refuses an internet-reachable appliance without sign-in, accepts the two supported postures, rejects the override combined with `public_results`, and wires each `CA_AUTH_*` value | `terraform test` with mock providers (plan-only runs); `tests/security/test_terraform_auth_guard.py` (static checks on the HCL, including that no secret resource exists and that no value is both an app role and a scope, which the mock providers cannot see) |
 | The HCL is formatted, valid, and the misconfiguration scan has no HIGH or CRITICAL finding | `terraform fmt -check -recursive`, `terraform validate`, `trivy config` |
 
 **NOT verified** (nothing below has been run against a real tenant, and the first four need your tenant):
@@ -460,8 +481,12 @@ pull request that added this section):
   client) and that `app_role_assignment_required` behaves as described. `terraform test` only plans against mock
   providers; no `apply` has ever run.
 - That the Azure CLI can obtain a token for the scope, which the runbook below does.
-- That the deployed Container App starts with these settings. No image has been published yet.
-- Sign-in for the website pane: it is not built, so with sign-in on the pane files also answer `401`.
+- That the deployed Container App starts with these settings.
+- That a person can sign in from the page against a real tenant. The page's sign-in was run in a real browser against a
+  stand-in sign-in server only (it checked the PKCE proof, the redirect address and the origin). To check it after a
+  deployment: open the address `terraform output pane_sign_in` prints, choose **Sign in with Microsoft**, and sign in
+  with an account listed in `auth_assigned_object_ids`. You should come back to the page and see "Current assessment".
+  An account that is not listed should be told it has not been given access (Global Administrators are let in by Entra).
 
 #### Real-tenant verification runbook
 
@@ -653,8 +678,8 @@ never paste a token, a tenant id or an application id.
   [#60](https://github.com/saulpatinojr/HCW-CloudAssessor_App/issues/60)): `azurerm_consumption_budget_resource_group`
   needs a recipient on every notification, and the mock-provider tests showed that the default empty list made the plan
   fail. Verified with mock providers only (`terraform test`); a plan or apply against a real subscription has not been run.
-- The pane does not sign users in yet (T-032 follow-up), so a browser cannot use the pane of a sign-in-protected
-  deployment.
+- The page cannot sign people in while it is shown inside another website's frame (Microsoft's sign-in page refuses to
+  be framed); it asks the person to open it in its own tab.
 
 </details>
 

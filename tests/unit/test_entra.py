@@ -1,6 +1,7 @@
 """Entra access-token validation (T-032, R-009 option b). No network: an RSA key pair is made at test time, the JWKS
 is served by an injected fetcher and every token is minted here. Identifiers are the fictional ones allowed here."""
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -17,8 +18,10 @@ from fastapi.testclient import TestClient
 
 from cloud_assessor_appliance.config import Settings
 from cloud_assessor_appliance.security.entra import (
+    PANE_PATHS,
     AuthConfig,
     AuthConfigError,
+    EntraAuthMiddleware,
     EntraTokenVerifier,
     JwksCache,
     Reason,
@@ -537,3 +540,113 @@ def test_sign_in_off_changes_nothing():
     with TestClient(make_app(make_settings())) as c:
         assert c.get("/api/catalog").status_code == 200
         assert c.get("/api/health").status_code == 200
+
+
+# ----- the pane's own sign-in (CA_AUTH_CLIENT_ID): the page is served, everything else still needs a token -----
+
+CLIENT_ID = "00000000-0000-0000-0000-000000000002"
+PANE = ("/", "/index.html", "/app.js", "/styles.css", "/theme.css", "/api/sign-in")
+
+
+@pytest.fixture
+def pane_client(jwks):
+    with TestClient(build(auth_settings(auth_client_id=CLIENT_ID, public_results=True), jwks)) as c:
+        run_refresh(c)
+        yield c
+
+
+def test_the_page_loads_without_a_token_only_when_it_can_sign_users_in(pane_client, client):
+    for path in PANE:
+        assert pane_client.get(path).status_code == 200, path
+        assert_refused(client.get(path))
+
+
+def test_opening_the_page_opens_nothing_else(pane_client):
+    for method, path in ROUTES:
+        if path not in PANE:
+            assert_refused(pane_client.request(method, path))
+    for path in PANE:
+        for method in ("POST", "PUT", "DELETE", "OPTIONS", "HEAD"):
+            assert pane_client.request(method, path).status_code == 401, (method, path)
+    assert pane_client.get("/api/assessments/current", headers=bearer(mint())).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "//",
+        "",
+        "/app.js/",
+        "/APP.JS",
+        "/api/sign-in/",
+        "/other.html",
+        "/api/sign-in/../catalog",
+        "/./app.js",
+        "/app.js\x00",
+    ],
+)
+def test_only_the_exact_page_paths_pass_the_gate(path):
+    """Straight at the middleware: an HTTP client would tidy these paths before sending them."""
+    reached, sent = [], []
+
+    async def inner(scope, receive, send):
+        reached.append(scope["path"])
+
+    async def send(message):
+        sent.append(message)
+
+    gate = EntraAuthMiddleware(inner, verifier=None, open_paths=PANE_PATHS)
+    asyncio.run(gate({"type": "http", "method": "GET", "path": path, "headers": []}, None, send))
+    assert reached == [] and sent[0]["status"] == 401
+
+
+def test_sign_in_document_names_the_tenant_page_and_scope_and_no_secret(pane_client):
+    r = pane_client.get("/api/sign-in")
+    assert r.headers["cache-control"] == "no-store"
+    assert r.json() == {
+        "clientId": CLIENT_ID,
+        "authorizeUrl": f"https://{HOST}/{TENANT}/oauth2/v2.0/authorize",
+        "tokenUrl": f"https://{HOST}/{TENANT}/oauth2/v2.0/token",
+        "scope": f"{AUDIENCE}/{SCOPE_VALUE}",
+    }
+    health = pane_client.get("/api/health")
+    assert health.json()["signInRequired"] is True and CLIENT_ID not in health.text and TENANT not in health.text
+
+
+def test_sign_in_document_is_404_when_sign_in_is_off_even_with_a_client_id(jwks):
+    with TestClient(make_app(make_settings(auth_client_id=CLIENT_ID))) as c:
+        assert c.get("/api/sign-in").status_code == 404
+        assert c.get("/api/health").json()["signInRequired"] is False
+        assert "connect-src 'self';" in c.get("/").headers["content-security-policy"]
+
+
+def test_the_page_may_call_the_sign_in_host_and_no_other(pane_client, client):
+    assert f"connect-src 'self' https://{HOST};" in pane_client.get("/").headers["content-security-policy"]
+    assert "connect-src 'self';" in client.get("/api/health").headers["content-security-policy"]
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"auth_client_id": "not-a-guid"}, {"auth_client_id": CLIENT_ID, "auth_required_scopes": ()}]
+)
+def test_a_malformed_pane_client_refuses_to_start(overrides):
+    with pytest.raises(AuthConfigError):
+        AuthConfig.from_settings(auth_settings(**overrides))
+
+
+def test_scope_falls_back_to_the_first_audience_when_none_is_an_api_uri():
+    config = AuthConfig.from_settings(auth_settings(auth_audiences=(OTHER_TENANT,), auth_client_id=CLIENT_ID))
+    assert config.sign_in_document()["scope"] == f"{OTHER_TENANT}/{SCOPE_VALUE}"
+
+
+def test_with_the_role_required_a_scope_alone_is_refused(jwks):
+    with TestClient(build(auth_settings(auth_require_role=True), jwks)) as c:
+        assert_refused(c.get("/api/catalog", headers=bearer(mint(roles=None, scp=SCOPE_VALUE))))
+        assert c.get("/api/catalog", headers=bearer(mint(roles=[ROLE], scp=SCOPE_VALUE))).status_code == 200
+        assert c.get("/api/catalog", headers=bearer(mint(roles=[ROLE], scp=None))).status_code == 200
+    with TestClient(build(auth_settings(), jwks)) as c:
+        assert c.get("/api/catalog", headers=bearer(mint(roles=None, scp=SCOPE_VALUE))).status_code == 200
+
+
+def test_requiring_a_role_without_naming_one_is_refused_at_startup():
+    with pytest.raises(AuthConfigError, match="CA_AUTH_REQUIRE_ROLE"):
+        AuthConfig.from_settings(auth_settings(auth_require_role=True, auth_required_roles=()))

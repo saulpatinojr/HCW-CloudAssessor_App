@@ -15,6 +15,7 @@ mock_provider "azuread" {
 }
 
 variables {
+  environment       = "demo"
   image_ref         = "docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   scope_ids         = ["/subscriptions/00000000-0000-0000-0000-000000000001"]
   budget_start_date = "2026-11-01T00:00:00Z"
@@ -108,19 +109,48 @@ run "auth_enabled_creates_the_registration_and_wires_the_settings" {
       object_id = "00000000-0000-4000-8000-000000000005"
     }
   }
+  override_resource {
+    target          = azuread_application.pane[0]
+    override_during = plan
+    values = {
+      client_id = "00000000-0000-4000-8000-000000000007"
+    }
+  }
+  override_resource {
+    target          = azurerm_container_app_environment.app
+    override_during = plan
+    values = {
+      id             = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-ca-appliance-demo-cus-01/providers/Microsoft.App/managedEnvironments/cae-ca-appliance-demo-cus-01"
+      default_domain = "sample.example.test"
+    }
+  }
   assert {
     condition     = output.caller_authentication == "entra"
     error_message = "sign-in on is reported as entra"
+  }
+  assert {
+    condition     = one([for s in azuread_application.pane[0].single_page_application : s.redirect_uris]) == toset(["https://ca-ca-appliance-demo-cus-01.sample.example.test/"])
+    error_message = "the page's redirect address is exactly the appliance's own https address"
+  }
+  assert {
+    condition     = azuread_application_pre_authorized.pane[0].authorized_client_id == "00000000-0000-4000-8000-000000000007"
+    error_message = "the API pre-authorizes the page, so assigned users are not stopped at a consent prompt"
+  }
+  assert {
+    condition     = output.pane_sign_in == "https://ca-ca-appliance-demo-cus-01.sample.example.test/"
+    error_message = "the address to open is reported"
   }
   assert {
     condition = output.appliance_auth_settings == {
       CA_AUTH_ENABLED            = "true"
       CA_AUTH_TENANT_ID          = "00000000-0000-4000-8000-000000000001"
       CA_AUTH_AUDIENCE           = "00000000-0000-4000-8000-000000000004 api://00000000-0000-4000-8000-000000000004"
+      CA_AUTH_CLIENT_ID          = "00000000-0000-4000-8000-000000000007"
       CA_AUTH_AUTHORITY_HOST     = "login.microsoftonline.com"
       CA_AUTH_CLOCK_SKEW_SECONDS = "60"
       CA_AUTH_REQUIRED_ROLES     = "Assessment.Read"
       CA_AUTH_REQUIRED_SCOPES    = "access_as_user"
+      CA_AUTH_REQUIRE_ROLE       = "true"
     }
     error_message = "the CA_AUTH_* settings must match what entra.py validates"
   }
@@ -190,6 +220,7 @@ run "existing_registration_passes_its_values_through" {
       CA_AUTH_CLOCK_SKEW_SECONDS = "30"
       CA_AUTH_REQUIRED_ROLES     = "Assessment.Read"
       CA_AUTH_REQUIRED_SCOPES    = "access_as_user"
+      CA_AUTH_REQUIRE_ROLE       = "true"
     }
     error_message = "the CA_AUTH_* settings are the inputs"
   }
@@ -289,4 +320,54 @@ run "audience_entries_must_not_hold_spaces" {
     auth_audiences               = ["two words"]
   }
   expect_failures = [var.auth_audiences]
+}
+
+# An existing registration with its own page client: the id is passed through and the browser sign-in is offered.
+run "existing_pane_client_is_passed_through" {
+  command = plan
+  variables {
+    auth_enabled                 = true
+    auth_create_app_registration = false
+    auth_tenant_id               = "00000000-0000-4000-8000-0000000000aa"
+    auth_audiences               = ["api://hcw-sample-assessor"]
+    auth_client_id               = "00000000-0000-4000-8000-0000000000cc"
+  }
+  assert {
+    condition     = output.appliance_auth_settings["CA_AUTH_CLIENT_ID"] == "00000000-0000-4000-8000-0000000000cc"
+    error_message = "the page's client id reaches the appliance"
+  }
+  assert {
+    condition     = length(azuread_application.pane) == 0
+    error_message = "nothing is created in Entra for an existing registration"
+  }
+}
+
+run "client_id_must_be_a_guid" {
+  command = plan
+  variables {
+    auth_enabled   = true
+    auth_client_id = "not-a-guid"
+  }
+  expect_failures = [var.auth_client_id]
+}
+
+# The scope alone does not get a person in: the created registration asks for the role as well.
+run "the_app_role_is_required_by_default" {
+  command = plan
+  variables {
+    auth_enabled = true
+  }
+  assert {
+    condition     = local.auth_env["CA_AUTH_REQUIRE_ROLE"] == "true"
+    error_message = "a scope-only token must be refused by default"
+  }
+}
+
+run "a_client_id_is_refused_when_the_registration_is_created_here" {
+  command = plan
+  variables {
+    auth_enabled   = true
+    auth_client_id = "00000000-0000-4000-8000-000000000003"
+  }
+  expect_failures = [azurerm_container_app.api]
 }

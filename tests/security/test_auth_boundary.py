@@ -4,6 +4,7 @@ Runs without PyJWT installed (the default-set boundary job), so it uses a stub v
 
 import re
 
+import pytest
 from fastapi.testclient import TestClient
 
 from cloud_assessor_appliance.api import api_routes, iter_routes
@@ -19,18 +20,28 @@ class RefusingVerifier:
         raise TokenError(Reason.SIGNATURE)
 
 
-def _signed_in_app():
+OPEN = {"/api/health"}
+OPEN_WITH_PANE = OPEN | {"/", "/index.html", "/app.js", "/styles.css", "/theme.css", "/api/sign-in"}
+
+
+def _signed_in_app(**extra):
     settings = make_settings(
         auth_enabled=True,
         auth_tenant_id="00000000-0000-4000-8000-000000000001",
         auth_audiences=("api://hcw-sample-assessor",),
         auth_authority_host="login.example.test",
+        **extra,
     )
     return make_app(settings, token_verifier=RefusingVerifier())
 
 
-def test_every_registered_route_but_health_answers_401_without_a_token():
-    app = _signed_in_app()
+@pytest.mark.parametrize(
+    ("extra", "open_paths"),
+    [({}, OPEN), ({"auth_client_id": "00000000-0000-0000-0000-000000000002"}, OPEN_WITH_PANE)],
+    ids=["api-only", "browser-sign-in"],
+)
+def test_every_registered_route_but_the_open_ones_answers_401_without_a_token(extra, open_paths):
+    app = _signed_in_app(**extra)
     with TestClient(app) as c:
         paths = {r.path for r in iter_routes(app)}
         assert "/api/health" in paths and "/api/assessments/current" in paths
@@ -38,8 +49,8 @@ def test_every_registered_route_but_health_answers_401_without_a_token():
             path = re.sub(r"\{[^}]+\}", "x", route.path)
             for method in sorted(route.methods - {"HEAD"}):
                 r = c.request(method, path)
-                if (path, method) == ("/api/health", "GET"):
-                    assert r.status_code == 200
+                if path in open_paths and method == "GET":
+                    assert r.status_code == 200, path
                 else:
                     assert r.status_code == 401, (method, route.path)
                     assert r.headers["www-authenticate"] == "Bearer"

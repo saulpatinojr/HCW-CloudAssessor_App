@@ -22,6 +22,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The appliance's report no longer calls itself the lab edition or its live read an export.** `report.md`,
+  `NOT-AN-AUDIT.md`, the finding reasons and the page now describe a live read when `edition` is `appliance`. The lab
+  edition's output is unchanged, word for word. The page also no longer tries to hide the "Not production" label.
+- **Azure resource names follow the HCW naming convention.** The Terraform prefix is now `ca-appliance` (was `hcwca`),
+  so names read `rg-ca-appliance-demo-cus-01`, matching the image `img-ca-appliance-app`. `environment` no longer
+  defaults to `prod` and must be given. Everything that can be in a resource group is in that one group, and
+  `tests/naming.tftest.hcl` checks both. Nothing was deployed under the old names by this repository's Terraform.
+
 ### Security
 
 - **Two locked Python packages move to releases that fix published flaws** (reported by a third-party dependency
@@ -53,6 +63,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one the lab edition's own pull request adds.
 
 ### Added
+
+- **People can sign in to the appliance from the browser** (`TODO.md` T-032 follow-up, `REVIEW.md` R-009). Until now a
+  deployment with sign-in on answered `401` to the page itself, so only API callers could use it. With the new
+  `CA_AUTH_CLIENT_ID`, the page's five files and the new `GET /api/sign-in` load without a token, and the page signs the
+  person in on the tenant's own Microsoft page (authorization code with PKCE, no secret; the token stays in memory).
+  Every result, the catalog and refresh still need a token, and `CA_PUBLIC_RESULTS` is unchanged and still `false`.
+  The content security policy allows the page to call the sign-in host only in that mode. `/api/health` gains
+  `signInRequired`. Terraform creates the page's registration, pre-authorizes it on the API and prints the address
+  (`pane_sign_in`). Tested in a browser against a stand-in sign-in server; not yet against a real Entra tenant.
+  Results are cleared from the page when the token runs out, and a download that is still running at sign-out is dropped.
+- **`CA_AUTH_REQUIRE_ROLE`** (default `false`; Terraform's `auth_require_role` sets it to `true`). With it on, a token
+  that carries only the delegated scope is refused, so only people given the app role get in, even if the tenant's
+  registration does not require assignment.
 
 - **The owner's decisions of 2026-12-20 are recorded, and qlty now runs in CI** (`REVIEW.md` R-002, R-007, R-008;
   `TODO.md` T-006, T-010, T-027, T-029, T-030). Nothing the appliance or the engine does has changed.

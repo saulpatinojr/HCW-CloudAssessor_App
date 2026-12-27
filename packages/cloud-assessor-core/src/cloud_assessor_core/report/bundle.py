@@ -8,7 +8,7 @@ import zipfile
 from cloud_assessor_core.model import Assessment, Catalog
 from cloud_assessor_core.report.csvout import findings_csv
 from cloud_assessor_core.report.jsonreport import to_json
-from cloud_assessor_core.report.markdown import NOT_AN_AUDIT, render_markdown
+from cloud_assessor_core.report.markdown import not_an_audit, render_markdown
 
 BUNDLE_FILES = ("report.md", "report.json", "findings.csv", "NOT-AN-AUDIT.md")
 
@@ -18,7 +18,7 @@ def make_bundle(assessment: Assessment, catalog: Catalog | None = None) -> dict[
         "report.md": render_markdown(assessment, catalog).encode("utf-8"),
         "report.json": to_json(assessment).encode("utf-8"),
         "findings.csv": findings_csv(assessment.findings).encode("utf-8"),
-        "NOT-AN-AUDIT.md": NOT_AN_AUDIT.encode("utf-8"),
+        "NOT-AN-AUDIT.md": not_an_audit(assessment).encode("utf-8"),
     }
 
 
