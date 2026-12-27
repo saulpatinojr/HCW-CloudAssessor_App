@@ -16,6 +16,7 @@ mock_provider "azuread" {
 }
 
 variables {
+  environment       = "demo"
   image_ref         = "docker.io/hybridcloudworks/img-ca-appliance-app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   scope_ids         = ["/subscriptions/00000000-0000-0000-0000-000000000001"]
   budget_start_date = "2026-11-01T00:00:00Z"

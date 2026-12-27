@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cloud_assessor_core.model import Assessment, Catalog, Finding, Scorecard
+from cloud_assessor_core.model import Assessment, Catalog, Finding, Scorecard, UnknownByDesign
 
 FRAMEWORK_LABELS = {"finops": "FinOps", "waf-cost": "Well-Architected cost optimisation", "zero-trust": "Zero Trust"}
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -22,13 +22,46 @@ uploaded. It evaluates paraphrased criteria over exported configuration only.
 """
 
 
+NOT_AN_AUDIT_APPLIANCE = """# This is not an audit
+
+This assessment was produced by the Hybrid Cloud Works Cloud Assessor appliance edition from a read-only read of the
+Azure scope it was given. It evaluates paraphrased criteria over resource configuration and, when Cost Management
+answered, cost data.
+
+- It is not a compliance attestation, a security assessment of record, or financial advice.
+- It saw only what its read-only identity could read: no role assignments, no policy state, no diagnostic settings,
+  no Defender plans, no traffic. Every scorecard states its coverage for that reason.
+- "Unknown" never lowers a score; it lowers coverage. Treat a high score with low coverage as a question, not an answer.
+- Criteria are paraphrased from the FinOps Foundation Framework and the Microsoft Azure Well-Architected Framework
+  with attribution; this project is not affiliated with or endorsed by either.
+- The appliance keeps the latest assessment in memory only and replaces it on every refresh.
+"""
+
+APPLIANCE = "appliance"
+COST_TOPICS = ("Spend and forecasts", "Budgets and cost alerts")
+
+
+def not_an_audit(assessment: Assessment) -> str:
+    return NOT_AN_AUDIT_APPLIANCE if assessment.edition == APPLIANCE else NOT_AN_AUDIT
+
+
+def _topics(a: Assessment) -> list[UnknownByDesign]:
+    """The appliance reads Cost Management: when it answered (no budget criterion is unknown), the two cost topics are
+    not something this run could not show."""
+    cost_read = a.edition == APPLIANCE and any(
+        u.topic == COST_TOPICS[1] and not u.criteria for u in a.unknown_by_design
+    )
+    return [u for u in a.unknown_by_design if not (cost_read and u.topic in COST_TOPICS)]
+
+
 def _pct(value: float | None, suffix: str = "") -> str:
     return "n/a" if value is None else f"{value:g}{suffix}"
 
 
-def _coverage_sentence(card: Scorecard) -> str:
+def _coverage_sentence(card: Scorecard, live: bool) -> str:
     total = card.observed + card.unknown
-    return f"Score covers {card.observed} of {total} checks; {card.unknown} could not be assessed from an export."
+    source = "" if live else " from an export"
+    return f"Score covers {card.observed} of {total} checks; {card.unknown} could not be assessed{source}."
 
 
 def _cell(value: object) -> str:
@@ -37,11 +70,13 @@ def _cell(value: object) -> str:
 
 def render_markdown(assessment: Assessment, catalog: Catalog | None = None) -> str:
     a = assessment
+    live = a.edition == APPLIANCE
     lines: list[str] = []
-    lines.append("# Cloud assessment report (lab edition)")
+    lines.append(f"# Cloud assessment report ({'appliance' if live else 'lab'} edition)")
     lines.append("")
     lines.append(
-        f"Assessment `{a.id}` created {a.created_at.isoformat()} from a `{a.source_format}` export"
+        f"Assessment `{a.id}` created {a.created_at.isoformat()} from "
+        + ("a live, read-only read of the Azure scope" if live else f"a `{a.source_format}` export")
         + (f" (`{_cell(a.file_name)}`)" if a.file_name else "")
         + "."
     )
@@ -76,7 +111,7 @@ def render_markdown(assessment: Assessment, catalog: Catalog | None = None) -> s
     for c in a.scorecards:
         if c.pillar is None:
             lines.append("")
-            lines.append(f"{FRAMEWORK_LABELS.get(c.framework, c.framework)}: {_coverage_sentence(c)}")
+            lines.append(f"{FRAMEWORK_LABELS.get(c.framework, c.framework)}: {_coverage_sentence(c, live)}")
     lines.append("")
     lines.append("## Findings by severity")
     lines.append("")
@@ -101,11 +136,11 @@ def render_markdown(assessment: Assessment, catalog: Catalog | None = None) -> s
         for f in sorted(unknown, key=lambda f: (f.criterionId, f.resourceId or "")):
             lines.append(f"| {f.criterionId} | {_cell(f.resourceName or '(estate)')} | {_cell(f.reason)} |")
     else:
-        lines.append("Every applicable check could be assessed from the export.")
+        lines.append("Every applicable check could be assessed" + ("." if live else " from the export."))
     lines.append("")
-    lines.append("## What this export cannot show")
+    lines.append("## What this assessment cannot show" if live else "## What this export cannot show")
     lines.append("")
-    for u in a.unknown_by_design:
+    for u in _topics(a):
         extra = f" (criteria: {', '.join(u.criteria)})" if u.criteria else ""
         lines.append(f"- **{u.topic}**: {u.reason}{extra}")
     lines.append("")

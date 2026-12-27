@@ -120,4 +120,20 @@ def test_assess_carries_edition_scope_and_evidence(catalog, scoring):
     assert panel["Budgets and cost alerts"] == []
     plain = assess(resources, catalog, scoring, source_format="arg-json")
     assert plain.edition is None and plain.scope is None
+    # the appliance never calls its own reads an export, with or without cost evidence; the lab wording is untouched
+    blind = assess(resources, catalog, scoring, source_format="arg-live", edition="appliance")
+    for live in (a, blind):
+        assert not [
+            r
+            for r in [f.reason for f in live.findings] + [u.reason for u in live.unknown_by_design]
+            if "export" in r.lower()
+        ]
+    assert any("in the export" in f.reason for f in plain.findings)
     assert "CA-FIN-003" in {u for u in plain.model_dump()["unknown_by_design"][1]["criteria"]}
+
+
+def test_every_catalog_reason_has_live_wording(catalog):
+    from cloud_assessor_core.assess import _live
+
+    reasons = [k.unknownReason for c in catalog.criteria for k in c.checks if getattr(k, "unknownReason", None)]
+    assert reasons and not [r for r in map(_live, reasons) if "export" in r.lower()]

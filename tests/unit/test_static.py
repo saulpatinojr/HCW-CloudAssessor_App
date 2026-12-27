@@ -39,3 +39,17 @@ def test_pane_matches_the_addon_copy_except_the_edition_switch():
     assert (WEB / "theme.css").read_text(encoding="utf-8").count("hybridcloudworks") >= 0
     assert "edition" not in (WEB / "styles.css").read_text(encoding="utf-8").lower()
     assert Path(WEB / "theme.css").stat().st_size > 0
+
+
+def test_pane_sign_in_keeps_the_token_in_memory_and_uses_pkce():
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "localStorage" not in js and "document.cookie" not in js and "client_secret" not in js
+    assert js.count("sessionStorage.setItem(") == 1
+    assert "sessionStorage.setItem(SIGN_IN_KEY, JSON.stringify(pending))" in js
+    assert "code_challenge_method: 'S256'" in js and "response_mode: 'fragment'" in js
+    assert "history.replaceState" in js and "pending.state === params.get('state')" in js
+
+
+def test_the_not_production_label_is_never_hidden_by_the_page():
+    assert "not-production" not in (WEB / "app.js").read_text(encoding="utf-8")
+    assert '<span class="badge" id="not-production">Not production</span>' in (WEB / "index.html").read_text("utf-8")

@@ -2,7 +2,9 @@
 
 Sign-in is an additional lock: the CA_PUBLIC_RESULTS gate still answers 403 results_not_public with a valid token.
 
-A request must carry `Authorization: Bearer <access token>` on every route except GET /api/health. The token is
+A request must carry `Authorization: Bearer <access token>` on every route except GET /api/health and, only when the
+pane can sign users in (CA_AUTH_CLIENT_ID), the fixed list of pane files and GET /api/sign-in (PANE_PATHS): a browser
+has to load the page before anyone can sign in, and none of them carries assessment data. The token is
 checked with the tenant's PUBLIC signing keys only (a JWKS document); no secret, certificate or token is held here.
 What is checked, in order, and each failure is the same `401 unauthorized` with `WWW-Authenticate: Bearer`:
 
@@ -39,6 +41,9 @@ from cloud_assessor_appliance.config import Settings
 from cloud_assessor_appliance.security import logging as logs
 
 HEALTH_PATH = "/api/health"
+SIGN_IN_PATH = "/api/sign-in"
+# Exact paths, never a prefix: a file added to web/ later stays behind the token until it is listed here.
+PANE_PATHS = frozenset({"/", "/index.html", "/app.js", "/styles.css", "/theme.css", SIGN_IN_PATH})
 ALGORITHM = "RS256"
 MAX_TOKEN_BYTES = 16 * 1024
 MAX_JWKS_BYTES = 256 * 1024
@@ -48,6 +53,8 @@ JWKS_REFRESH_COOLDOWN_SECONDS = 60.0  # an unknown kid may force a re-fetch at m
 V1_ISSUER = "https://sts.windows.net/{tenant}/"
 V2_ISSUER = "https://{host}/{tenant}/v2.0"
 JWKS_URL = "https://{host}/{tenant}/discovery/v2.0/keys"
+AUTHORIZE_URL = "https://{host}/{tenant}/oauth2/v2.0/authorize"
+CODE_EXCHANGE_URL = "https://{host}/{tenant}/oauth2/v2.0/token"  # noqa: S105 - an address, not a credential
 GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 TOKEN = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$")  # an empty signature is refused by alg
@@ -92,6 +99,8 @@ class AuthConfig:
     clock_skew_seconds: int
     required_roles: tuple[str, ...]
     required_scopes: tuple[str, ...]
+    client_id: str | None = None
+    require_role: bool = False
 
     @property
     def issuers(self) -> tuple[str, ...]:
@@ -99,6 +108,17 @@ class AuthConfig:
             V2_ISSUER.format(host=self.authority_host, tenant=self.tenant_id),
             V1_ISSUER.format(tenant=self.tenant_id),
         )
+
+    def sign_in_document(self) -> dict[str, str]:
+        """What the pane needs to start an authorization-code sign-in with PKCE. Every value here also appears in the
+        address bar of any sign-in, so none is a secret; there is no client secret in this flow."""
+        resource = next((a for a in self.audiences if a.startswith("api://")), self.audiences[0])
+        return {
+            "clientId": self.client_id or "",
+            "authorizeUrl": AUTHORIZE_URL.format(host=self.authority_host, tenant=self.tenant_id),
+            "tokenUrl": CODE_EXCHANGE_URL.format(host=self.authority_host, tenant=self.tenant_id),
+            "scope": f"{resource.rstrip('/')}/{self.required_scopes[0]}",
+        }
 
     @classmethod
     def from_settings(cls, settings: Settings) -> AuthConfig:
@@ -119,6 +139,13 @@ class AuthConfig:
             raise AuthConfigError("CA_AUTH_CLOCK_SKEW_SECONDS must be between 0 and 300")
         if not (settings.auth_required_roles or settings.auth_required_scopes):
             raise AuthConfigError("a required app role or scope must be configured")
+        if settings.auth_require_role and not settings.auth_required_roles:
+            raise AuthConfigError("CA_AUTH_REQUIRE_ROLE needs an app role in CA_AUTH_REQUIRED_ROLES")
+        client_id = (settings.auth_client_id or "").strip() or None
+        if client_id and not GUID.match(client_id):
+            raise AuthConfigError("CA_AUTH_CLIENT_ID must be the pane's application (client) id, a GUID")
+        if client_id and not settings.auth_required_scopes:
+            raise AuthConfigError("CA_AUTH_CLIENT_ID needs a delegated scope in CA_AUTH_REQUIRED_SCOPES")
         return cls(
             tenant_id=tenant.lower(),
             audiences=audiences,
@@ -127,6 +154,8 @@ class AuthConfig:
             clock_skew_seconds=settings.auth_clock_skew_seconds,
             required_roles=settings.auth_required_roles,
             required_scopes=settings.auth_required_scopes,
+            client_id=client_id,
+            require_role=settings.auth_require_role,
         )
 
 
@@ -273,7 +302,9 @@ class EntraTokenVerifier:
         scopes = claims.get("scp")
         have_roles = {r for r in roles if isinstance(r, str)} if isinstance(roles, list) else set()
         have_scopes = set(scopes.split()) if isinstance(scopes, str) else set()
-        if not (have_roles & set(cfg.required_roles) or have_scopes & set(cfg.required_scopes)):
+        has_role = bool(have_roles & set(cfg.required_roles))
+        has_scope = bool(have_scopes & set(cfg.required_scopes)) and not cfg.require_role
+        if not (has_role or has_scope):
             raise TokenError(Reason.PERMISSION)
 
 
@@ -288,15 +319,16 @@ def _unauthorized() -> JSONResponse:
 class EntraAuthMiddleware:
     """Pure ASGI, innermost: the CORS and security-header middleware wrap its 401 like any other response."""
 
-    def __init__(self, app, verifier: EntraTokenVerifier) -> None:
+    def __init__(self, app, verifier: EntraTokenVerifier, open_paths: frozenset[str] = frozenset()) -> None:
         self.app = app
         self.verifier = verifier
+        self.open_paths = open_paths | {HEALTH_PATH}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
-        if scope["type"] != "http" or (scope["path"] == HEALTH_PATH and scope["method"] == "GET"):
+        if scope["type"] != "http" or (scope["path"] in self.open_paths and scope["method"] == "GET"):
             await self.app(scope, receive, send)
             return
         values = [v for k, v in scope.get("headers", []) if k == b"authorization"]

@@ -91,6 +91,15 @@ class Settings:
     auth_clock_skew_seconds: int = 60
     auth_required_roles: tuple[str, ...] = (DEFAULT_AUTH_ROLE,)
     auth_required_scopes: tuple[str, ...] = (DEFAULT_AUTH_SCOPE,)
+    # The pane's own (public client) application id. Set: the pane files are served without a token so the page can sign
+    # the user in. Unset: the pane needs a token like every other route, so only API callers can use the appliance.
+    auth_client_id: str | None = None
+    # True: a delegated scope alone is not enough; the token must carry the app role (the user was assigned to it).
+    auth_require_role: bool = False
+
+    @property
+    def pane_sign_in(self) -> bool:
+        return self.auth_enabled and bool(self.auth_client_id)
 
     @property
     def turnstile_required(self) -> bool:
@@ -133,6 +142,8 @@ class Settings:
             auth_clock_skew_seconds=_int(env, "CA_AUTH_CLOCK_SKEW_SECONDS", 60, minimum=0),
             auth_required_roles=_words(env, "CA_AUTH_REQUIRED_ROLES", (DEFAULT_AUTH_ROLE,)),
             auth_required_scopes=_words(env, "CA_AUTH_REQUIRED_SCOPES", (DEFAULT_AUTH_SCOPE,)),
+            auth_require_role=_flag(env, "CA_AUTH_REQUIRE_ROLE"),
+            auth_client_id=env.get("CA_AUTH_CLIENT_ID", "").strip() or None,
         )
         settings.validate_startup()
         return settings

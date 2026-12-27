@@ -1,11 +1,19 @@
 variable "prefix" {
   type        = string
-  description = "Resource name prefix. [REVIEW REQUIRED] section 12 names assume hcwca."
-  default     = "hcwca"
+  description = "The short name and job in every resource name: <type>-<prefix>-<environment>-<location_short>-01, for example rg-ca-appliance-demo-cus-01. The same pattern as the published image, img-ca-appliance-app."
+  default     = "ca-appliance"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", var.prefix))
+    error_message = "prefix must be lower-case letters and digits, with single dashes between words."
+  }
 }
 variable "environment" {
-  type    = string
-  default = "prod"
+  type        = string
+  description = "The environment word in every resource name and tag, matching the subscription the appliance is deployed to: for example demo, dev or prod. No default: a name cannot be changed later without re-creating the resource."
+  validation {
+    condition     = can(regex("^[a-z0-9]{2,8}$", var.environment))
+    error_message = "environment must be 2 to 8 lower-case letters or digits."
+  }
 }
 variable "location" {
   type        = string
@@ -13,8 +21,13 @@ variable "location" {
   default     = "centralus"
 }
 variable "location_short" {
-  type    = string
-  default = "cus"
+  type        = string
+  description = "The region's short code in every resource name; change it together with location."
+  default     = "cus"
+  validation {
+    condition     = can(regex("^[a-z0-9]{2,6}$", var.location_short))
+    error_message = "location_short must be 2 to 6 lower-case letters or digits."
+  }
 }
 variable "image_ref" {
   type        = string
@@ -48,7 +61,7 @@ variable "external_enabled" {
 }
 variable "auth_enabled" {
   type        = bool
-  description = "Require a Microsoft Entra ID access token on every route except GET /api/health (CA_AUTH_ENABLED). This is the supported way to run an externally reachable appliance."
+  description = "Require a Microsoft Entra ID access token on every route except GET /api/health and, when the page can sign people in, the page's own files and GET /api/sign-in (CA_AUTH_ENABLED). This is the supported way to run an externally reachable appliance."
   default     = false
 }
 variable "dangerously_allow_unauthenticated_external_ingress" {
@@ -79,6 +92,15 @@ variable "auth_audiences" {
     error_message = "auth_audiences entries must not be empty or contain spaces or commas."
   }
 }
+variable "auth_client_id" {
+  type        = string
+  description = "Existing-registration mode only: the application (client) id of a single-page application that may request the auth_scope_value scope (CA_AUTH_CLIENT_ID). Its redirect URI must be the appliance's address with a trailing slash. The API's service principal must have \"Assignment required\" on, or any member or guest of the tenant can obtain a token; auth_require_role = true is the second lock. Empty: the page cannot sign anyone in and needs a token like every other route."
+  default     = ""
+  validation {
+    condition     = var.auth_client_id == "" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.auth_client_id))
+    error_message = "auth_client_id must be empty or a GUID."
+  }
+}
 variable "auth_authority_host" {
   type        = string
   description = "The Entra sign-in host name only, no scheme, path or port (CA_AUTH_AUTHORITY_HOST). It builds the issuer and the signing-key address. Sovereign clouds use their own host."
@@ -96,6 +118,11 @@ variable "auth_role_value" {
     condition     = can(regex("^[A-Za-z0-9._-]{1,120}$", var.auth_role_value))
     error_message = "auth_role_value must be 1 to 120 letters, digits, dots, dashes or underscores."
   }
+}
+variable "auth_require_role" {
+  type        = bool
+  description = "Refuse a signed-in user's token that carries only the delegated scope (CA_AUTH_REQUIRE_ROLE). Everyone in auth_assigned_object_ids gets the role, so leave this true. false lets in anyone the tenant issues the scope to: only for an existing registration that defines no app role and requires assignment."
+  default     = true
 }
 variable "auth_scope_value" {
   type        = string

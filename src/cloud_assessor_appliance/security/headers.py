@@ -14,12 +14,15 @@ def content_security_policy(settings: Settings) -> str:
     if settings.turnstile_site_key:
         script_src += f" {VERIFICATION_ORIGIN}"
         frame_src = VERIFICATION_ORIGIN
+    connect_src = "'self'"
+    if settings.pane_sign_in:  # the pane redeems its authorization code at the sign-in host, and nowhere else
+        connect_src += f" https://{(settings.auth_authority_host or '').strip().lower()}"
     return (
         "default-src 'self'; "
         f"script-src {script_src}; "
         "style-src 'self'; "
         "img-src 'self' data:; "
-        "connect-src 'self'; "
+        f"connect-src {connect_src}; "
         f"frame-src {frame_src}; "
         f"frame-ancestors {settings.frame_ancestors}; "
         "base-uri 'none'; "

@@ -215,7 +215,13 @@ def test_providers_are_pinned_and_locked_with_hashes():
 
 def test_terraform_test_file_exercises_the_guard_both_ways():
     files = sorted((TF_DIR / "tests").glob("*.tftest.hcl"))
-    assert [f.name for f in files] == ["budget_notifications.tftest.hcl", "caller_authentication.tftest.hcl"]
+    assert [f.name for f in files] == [
+        "budget_notifications.tftest.hcl",
+        "caller_authentication.tftest.hcl",
+        "naming.tftest.hcl",
+    ]
+    for f in files:
+        assert not re.search(r"command\s*=\s*apply", f.read_text(encoding="utf-8")), "plan-only: nothing is created"
     text = (TF_DIR / "tests" / "caller_authentication.tftest.hcl").read_text(encoding="utf-8")
     assert 'mock_provider "azurerm"' in text and 'mock_provider "azuread"' in text
     runs = re.findall(r'^run "([^"]+)"', text, re.MULTILINE)

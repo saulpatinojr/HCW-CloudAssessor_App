@@ -30,6 +30,10 @@ output "auth_application_client_id" {
   description = "Client id of the API registration this module created; null when it did not create one."
   value       = one(azuread_application.api[*].client_id)
 }
+output "pane_sign_in" {
+  description = "The address a person opens to sign in (with external_enabled = false, reachable only from inside the Container Apps environment); null when the page cannot sign anyone in."
+  value       = local.pane_sign_in ? "https://${local.pane_host}/" : null
+}
 output "auth_scope" {
   description = "The scope to request a delegated token with (az account get-access-token --scope ...); null unless the registration was created here."
   value       = local.auth_create_registration ? "api://${azuread_application.api[0].client_id}/${var.auth_scope_value}" : null

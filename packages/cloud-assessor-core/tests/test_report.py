@@ -17,6 +17,7 @@ from cloud_assessor_core.report import (
     zip_bytes,
 )
 from cloud_assessor_core.report.jsonreport import to_dict
+from cloud_assessor_core.report.markdown import NOT_AN_AUDIT_APPLIANCE
 
 SAMPLES = Path(__file__).resolve().parents[3] / "samples"
 
@@ -83,3 +84,16 @@ def test_bundle_and_zip(assessment, catalog):
         zip_bytes({"../x": b""})
     with pytest.raises(ValueError):
         zip_bytes({"/abs": b""})
+
+
+def test_appliance_wording_and_the_lab_wording_stays_as_it_was(assessment, catalog):
+    lab = render_markdown(assessment, catalog)
+    assert lab.startswith("# Cloud assessment report (lab edition)\n") and "from a `arg-json` export" in lab
+    assert lab == render_markdown(assessment.model_copy(update={"edition": "lab"}), catalog)
+    live = assessment.model_copy(update={"edition": "appliance"})
+    md = render_markdown(live, catalog)
+    assert md.startswith("# Cloud assessment report (appliance edition)\n") and "from a live, read-only read" in md
+    assert "lab edition" not in md and "from an export" not in md and "## What this assessment cannot show" in md
+    assert "Budgets and cost alerts" in md, "no cost evidence in this fixture, so the topic still applies"
+    notice = make_bundle(live, catalog)["NOT-AN-AUDIT.md"].decode()
+    assert notice == NOT_AN_AUDIT_APPLIANCE and "lab edition" not in notice and "uploaded" not in notice

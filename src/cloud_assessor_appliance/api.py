@@ -2,7 +2,8 @@
 
 Results sit behind the CA_PUBLIC_RESULTS release gate (403 results_not_public until the owner flips it) AND, by owner
 decision R-009 option b (2026-10-24), behind Entra sign-in: with CA_AUTH_ENABLED every route except GET /api/health
-answers 401 without a valid access token (security/entra.py), and CA_PUBLIC_RESULTS=true refuses to start without it.
+answers 401 without a valid access token (security/entra.py; with CA_AUTH_CLIENT_ID the pane files and GET
+/api/sign-in are open too, so the page can sign the user in), and CA_PUBLIC_RESULTS=true refuses to start without it.
 There are no owner tokens and no `{id}` paths: one scope, one current assessment.
 """
 
@@ -29,7 +30,13 @@ from cloud_assessor_appliance.identity import refuse_forbidden_env
 from cloud_assessor_appliance.refresh import Refresher
 from cloud_assessor_appliance.security import logging as logs
 from cloud_assessor_appliance.security.cors import ExactOriginCorsMiddleware
-from cloud_assessor_appliance.security.entra import AuthConfig, EntraAuthMiddleware, EntraTokenVerifier
+from cloud_assessor_appliance.security.entra import (
+    PANE_PATHS,
+    SIGN_IN_PATH,
+    AuthConfig,
+    EntraAuthMiddleware,
+    EntraTokenVerifier,
+)
 from cloud_assessor_appliance.security.headers import SecurityHeadersMiddleware
 from cloud_assessor_appliance.security.limits import client_address
 from cloud_assessor_appliance.security.ratelimit import TokenBucketLimiter
@@ -97,8 +104,9 @@ def create_app(
         cost_collector = cost_collector or live_cost
     elif not settings.cost_enabled:
         cost_collector = None
-    if settings.auth_enabled and token_verifier is None:
-        token_verifier = EntraTokenVerifier(AuthConfig.from_settings(settings))  # raises AuthConfigError: no start
+    auth_config = AuthConfig.from_settings(settings) if settings.auth_enabled else None  # AuthConfigError: no start
+    if auth_config and token_verifier is None:
+        token_verifier = EntraTokenVerifier(auth_config)
     refresher = Refresher(
         catalog=catalog_doc,
         scoring=scoring,
@@ -172,6 +180,13 @@ def create_app(
     @app.get("/api/health")
     async def health() -> dict:
         return health_body(app)
+
+    @app.get(SIGN_IN_PATH)
+    async def sign_in() -> dict:
+        """How the pane signs a user in; 404 when this deployment does not offer it. Identifiers only, no secret."""
+        if auth_config is None or not settings.pane_sign_in:
+            raise ApiError(404, "not_found", "Not found.")
+        return auth_config.sign_in_document()
 
     @app.get("/api/catalog")
     async def catalog() -> dict:
@@ -330,7 +345,9 @@ def create_app(
         return FileResponse(file, media_type=MEDIA_TYPES.get(file.suffix, "application/octet-stream"))
 
     if settings.auth_enabled:
-        app.add_middleware(EntraAuthMiddleware, verifier=token_verifier)  # innermost: CORS and headers wrap its 401
+        open_paths = PANE_PATHS if settings.pane_sign_in else frozenset()
+        # innermost: CORS and headers wrap its 401
+        app.add_middleware(EntraAuthMiddleware, verifier=token_verifier, open_paths=open_paths)
     app.add_middleware(ExactOriginCorsMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(SecurityHeadersMiddleware, settings=settings)
     return app
@@ -362,6 +379,7 @@ def health_body(app: FastAPI) -> dict:
         "lastError": refresher.snapshot.last_error,
         "snapshotAgeSeconds": refresher.snapshot.age_seconds(datetime.now(UTC)),
         "publicResults": settings.public_results,
+        "signInRequired": settings.auth_enabled,
     }
 
 

@@ -391,3 +391,11 @@ def test_create_app_refuses_forbidden_env_and_bad_scopes():
         )
     with pytest.raises(ScopeError):
         create_app(make_settings(ca_scopes=""), resource_collector=object(), timer=False, env=NO_AZURE_ENV)
+
+
+def test_the_report_describes_the_appliance_and_not_the_lab(public_client):
+    md = public_client.get("/api/assessments/current/report.md").text
+    assert md.startswith("# Cloud assessment report (appliance edition)")
+    assert "Cloud Assessment lab" not in md and "(lab edition)" not in md
+    assert not [line for line in md.split("## Unknown")[1].splitlines() if "export" in line.lower()]
+    assert "Spend and forecasts" not in md and "Budgets and cost alerts" not in md

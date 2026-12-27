@@ -48,6 +48,8 @@ ENV_KEYS = (
     "CA_AUTH_ENABLED",
     "CA_AUTH_TENANT_ID",
     "CA_AUTH_AUDIENCE",
+    "CA_AUTH_CLIENT_ID",
+    "CA_AUTH_REQUIRE_ROLE",
     "CA_AUTH_AUTHORITY_HOST",
     "CA_AUTH_JWKS_URL",
     "CA_AUTH_CLOCK_SKEW_SECONDS",
@@ -84,7 +86,14 @@ def test_env_example_lists_every_key_with_no_value():
         assert re.search(rf"^{key}=", env, re.MULTILINE), key
     for line in env.splitlines():
         if line.startswith(
-            ("TURNSTILE_SECRET", "AZURE_CLIENT_ID", "CA_SCOPES", "CA_AUTH_TENANT_ID", "CA_AUTH_AUDIENCE")
+            (
+                "TURNSTILE_SECRET",
+                "AZURE_CLIENT_ID",
+                "CA_SCOPES",
+                "CA_AUTH_TENANT_ID",
+                "CA_AUTH_AUDIENCE",
+                "CA_AUTH_CLIENT_ID",
+            )
         ):
             assert line.strip().endswith("="), line
     assert not re.search(r"SECRET\s*=[ \t]*\S", env)

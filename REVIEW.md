@@ -442,8 +442,9 @@ allows only the root files):
   or authority host, the appliance refuses to start. The authority host is a setting, not a literal, so the existing
   boundary test that forbids Azure endpoint strings in `src/` is untouched.
 - **Needs the owner's confirmation** (choices the agent made; each is one setting or one line to change): (1) the pane
-  and the static files also need a token, because "every route except health" was taken literally, so the website pane
-  cannot load from the appliance until it signs users in (a follow-up, not built); (2) the default required role
+  and the static files also need a token, because "every route except health" was taken literally (changed 2026-12-26,
+  when the owner asked for the page to sign people in: with `CA_AUTH_CLIENT_ID` set, the page's five files and
+  `GET /api/sign-in` load without a token; every result, the catalog and refresh still need one); (2) the default required role
   `Assessment.Read` and scope `access_as_user`; (3) the 60-second clock skew; (4) the JWKS outage answers `401`, not `503`.
 - **R-006 (decided 2026-12-18).** When this entry was resolved, R-006 was still open. The owner has since decided it:
   results are labelled "client confidential". `CA_PUBLIC_RESULTS` stays `false`; setting it to `true` is a separate
