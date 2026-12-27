@@ -32,7 +32,7 @@ param(
     [string]$SubscriptionId,
     # How long to wait for Azure and Entra to report each item as gone.
     [int]$VerifySeconds = 180,
-    # How long the recycle bin must stay empty when a registration never showed up in it: it can arrive late.
+    # How long an answer must hold before it is believed: Entra can be wrong for a moment, and its bin fills late.
     [int]$SettleSeconds = 30
 )
 $ErrorActionPreference = 'Stop'
@@ -76,9 +76,7 @@ function Invoke-Terraform([string[]]$Arguments) {
     try {
         $env:ARM_SUBSCRIPTION_ID = $script:subscription
         $env:ARM_TENANT_ID = $script:account.tenantId
-        # Terraform checks the inputs even to remove. What goes is decided by the record, so any allowed word will do for
-        # the environment: an older deployment may use one that is no longer accepted.
-        terraform "-chdir=$dir" @Arguments -input=false @varFileArgs '-var=environment=dev'
+        terraform "-chdir=$dir" @Arguments -input=false @varFileArgs
     }
     finally {
         foreach ($n in $names) {
@@ -99,15 +97,15 @@ if (-not $pending -and -not (Test-Path (Join-Path $dir 'terraform.tfstate'))) {
     throw "There is no Terraform record (terraform.tfstate) in $dir. That does not mean nothing is deployed: run this on the PC and in the folder it was deployed from."
 }
 $current = @(Get-Record)
-# A list left by an earlier removal and a newer deployment are two jobs. Finish the old one, leave the new one alone.
-$newer = $pending -and $current -and -not ($current | Where-Object { $_.id -in $pending.items.id })
-if ($newer) { $current = @() }
-$items = @(@($pending.items) + $current | Where-Object { $_ } | Sort-Object type, id -Unique)
+# An interrupted removal leaves part of its own list in the record. Anything else there is a newer deployment, even with
+# the same names. Then this run only finishes what is left of the old one, and touches nothing the record holds now.
+$newer = $pending -and ($current | Where-Object { $_.id -notin $pending.items.id })
+$old = @($pending.items | Where-Object { $_ -and -not ($newer -and $_.id -in $current.id) })
+if ($newer -and $old) { $current = @() } else { $newer = $false }
+if (-not $old) { $pending = $null }
+$items = @($old + $current | Where-Object { $_ } | Sort-Object type, id -Unique)
 if (-not $items) { Write-Host "Terraform's record is empty: there is nothing to remove."; exit 0 }
 
-if (@($items | Where-Object type -eq 'azurerm_resource_group').Count -gt 1) {
-    throw "The list of an earlier removal ($pendingFile) and Terraform's record name different resource groups. Nothing was removed."
-}
 $azure = @($items | Where-Object { $_.id -match '^/subscriptions/' } | Sort-Object { $_.type -ne 'azurerm_resource_group' }, { $_.type -eq 'azurerm_role_assignment' })
 if ($pending) { $subscription = $pending.subscription }
 elseif ($azure -and $azure[0].id -match '^/subscriptions/([0-9a-fA-F-]{36})') { $subscription = $Matches[1] }
@@ -146,8 +144,13 @@ if ($entra) {
     if ($status -notin 200, 404) { throw "Entra's recycle bin could not be read (HTTP $status), so the removal could not be finished. Nothing was removed." }
 }
 if ($current) {
-    $trial = Invoke-Terraform 'plan', '-destroy', '-refresh=false', '-no-color' 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { throw "Terraform cannot remove this with these settings. Nothing was removed. It said:`n$trial" }
+    $trial = Invoke-Terraform 'plan', '-destroy', '-no-color' 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0 -and $trial -match 'Invalid value for variable') {
+        # An older deployment may use an environment word that is no longer accepted. What goes is decided by the record.
+        $varFileArgs += '-var=environment=dev'
+        $trial = Invoke-Terraform 'plan', '-destroy', '-no-color' 2>&1 | Out-String
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Terraform's trial run failed. Nothing was removed. It said:`n$trial" }
 }
 if ($newer) { Write-Host 'A newer deployment is also recorded. It is not part of this and stays.' }
 if ($List) { Write-Host 'List only: nothing was removed.'; exit 0 }
@@ -185,36 +188,24 @@ $checks += @($items | Where-Object type -in 'azurerm_resource_group', 'azurerm_r
 $deadline = (Get-Date).AddSeconds($VerifySeconds)
 $left = $checks
 while ($true) {
-    $waiting = $false
-    # The recycle bin comes last: an item reaches it only once it is deleted.
-    $left = @(foreach ($c in $left | Sort-Object { [bool]$_.Bin }) {
-            if ($c.Bin -and $waiting) { $c; continue }
-            $c.Status = Get-Status $c.Uri $c.Kind
-            if ($c.Status -eq 401) { Get-Tokens; $c.Status = Get-Status $c.Uri $c.Kind }
-            if ($c.Bin) {
-                if ($c.Status -eq 200) {
-                    $c.Since = $null
-                    $c.Status = Get-Status $c.Uri $c.Kind 'Delete'
-                    if ($c.Status -in 200, 204) { $c.Purged = $true }
-                    $c
-                }
-                elseif ($c.Status -ne 404) { $c.Since = $null; $c }
-                elseif (-not $c.Purged) {
-                    $c.Since ??= Get-Date
-                    if (((Get-Date) - $c.Since).TotalSeconds -lt $SettleSeconds) { $c }
-                }
-            }
-            elseif ($c.Status -ne 404) {
-                # Terraform can forget an item that still exists. If it stays, delete exactly that one. Never the group.
-                $c.Since ??= Get-Date
-                if ($c.Status -eq 200 -and $c.Single -and ((Get-Date) - $c.Since).TotalSeconds -ge $SettleSeconds) {
-                    $answer = Get-Status $c.Uri $c.Kind 'Delete'
-                    if ($answer -notin 200, 204, 404) { $c.Status = $answer }
-                }
-                $waiting = $true
-                $c
-            }
-        })
+    foreach ($c in $left | Sort-Object { [bool]$_.Bin }) {
+        # The recycle bin comes last: an item reaches it only once it is deleted.
+        if ($c.Bin -and ($left | Where-Object { -not $_.Bin -and $_.Status -ne 404 })) { continue }
+        $c.Status = Get-Status $c.Uri $c.Kind
+        if ($c.Status -eq 401) { Get-Tokens; $c.Status = Get-Status $c.Uri $c.Kind }
+        # One answer can be wrong, so "gone" and "still there" count only once they have held for a while.
+        if ($c.Status -ne $c.Seen) { $c.Seen = $c.Status; $c.Since = Get-Date }
+        $c.Held = ((Get-Date) - $c.Since).TotalSeconds -ge $SettleSeconds
+        if ($c.Status -ne 200) { continue }
+        # Terraform can forget an item that still exists. If it stays, delete exactly that one. Never the group.
+        if ($c.Bin -or ($c.Single -and $c.Held)) {
+            $answer = Get-Status $c.Uri $c.Kind 'Delete'
+            if ($answer -in 200, 204) { $c.Purged = $true } elseif ($answer -ne 404) { $c.Status = $answer }
+        }
+    }
+    $live = @($left | Where-Object { -not $_.Bin -and -not ($_.Status -eq 404 -and $_.Held) })
+    # An empty bin proves nothing while an item may still be on its way to it.
+    $left = $live + @($left | Where-Object { $_.Bin -and -not ($_.Status -eq 404 -and ($_.Purged -or ($_.Held -and -not $live))) })
     if (-not $left -or (Get-Date) -ge $deadline) { break }
     Start-Sleep -Seconds 5
 }

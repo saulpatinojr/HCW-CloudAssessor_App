@@ -47,7 +47,12 @@ function terraform {
         return ($global:gone -and $env:T_CASE -ne 'newer' ? '{"format_version":"1.0"}' : $env:T_STATE)
     }
     if ($args -contains 'plan') {
-        if ($env:T_CASE -eq 'bad-settings') { $global:LASTEXITCODE = 1; return 'Error: Invalid value for variable' }
+        Write-Host "TRIAL $args"
+        $refused = $env:T_CASE -eq 'old-word' -and $args -notcontains '-var=environment=dev'
+        if ($env:T_CASE -eq 'bad-settings' -or $refused) {
+            $global:LASTEXITCODE = 1
+            return 'Error: Invalid value for variable'
+        }
         return
     }
     Say "terraform $args"
@@ -79,8 +84,15 @@ function Invoke-WebRequest {
         $global:purged += $Uri; return & $code 204
     }
     if ($bin) {
+        if ($env:T_CASE -eq 'wrong-404' -and $Uri -like '*app-1' -and -not ($global:purged -like '*/applications/*')) {
+            return & $code 404
+        }
         if ($env:T_CASE -eq 'late-bin' -and ++$global:asked -le 4) { return & $code 404 }
         return & $code ($Uri -in $global:purged ? 404 : 200)
+    }
+    if ($env:T_CASE -eq 'wrong-404' -and $Uri -like '*/applications/*') {
+        if ($global:purged -like '*/applications/*') { return & $code 404 }
+        return & $code (++$global:asked -le 2 ? 404 : 200)
     }
     $deleted = $Uri -in $global:purged
     if ($env:T_CASE -eq 'forgotten' -and $Uri -notlike '*rg-cont*') { return & $code ($deleted ? 404 : 200) }
@@ -97,7 +109,7 @@ def run(tmp_path):
     script = ROOT / "scripts" / "Remove-Appliance.ps1"
 
     def go(*args, case="", gone=False, state=STATE, group=(APP,), answer="rg-cont-ca-dev-cus", accounts=True):
-        options = f"-TerraformDir '{tmp_path}' -VerifySeconds 3 -SettleSeconds 1 {' '.join(args)}"
+        options = f"-TerraformDir '{tmp_path}' -VerifySeconds 6 -SettleSeconds 1 {' '.join(args)}"
         command = (
             f"{STUBS}\ntry {{ & '{script}' {options}; exit $LASTEXITCODE }}"
             ' catch { Write-Host "STOPPED: $_"; exit 9 }'
@@ -233,26 +245,35 @@ def test_settings_that_cannot_work_stop_it_before_anything_is_asked_or_written(r
     code, out = run("-List", "-VarFile missing.tfvars")
     assert code == 9 and "no settings file missing.tfvars" in out, out
     code, out = run("-Force", case="bad-settings")
-    assert code == 9 and "Invalid value for variable" in out and "CALL" not in out, out
+    assert code == 9 and "Invalid value for variable" in out and "CALL terraform" not in out, out
+    assert "-refresh=false" not in out  # Terraform checks the settings' rules only when it refreshes
     assert not run.pending.exists()
 
 
 def test_the_settings_file_is_found_and_an_old_environment_word_does_not_block(run):
     code, out = run("-Force")
-    assert code == 0 and "-var-file" not in out and "-var=environment=dev" in out, out
+    assert code == 0 and "-var" not in out, out
     (run.folder / "dev.tfvars").write_text("")
-    code, out = run("-Force")
-    assert code == 0 and "-var-file=dev.tfvars -var=environment=dev" in out, out
+    code, out = run("-Force", case="old-word")
+    assert code == 0 and "-auto-approve -input=false -var-file=dev.tfvars -var=environment=dev" in out, out
 
 
-def test_a_newer_deployment_is_left_alone_while_an_old_removal_is_finished(run):
+@pytest.mark.parametrize("group", ["rg-cont-ca-dev-cus", "rg-cont-ca-test-cus"])
+def test_a_newer_deployment_is_left_alone_while_an_old_removal_is_finished(run, group):
     code, out = run("-Force", case="purge-forbidden")
     assert code == 9 and run.pending.exists(), out
-    newer = json.loads(json.dumps(STATE).replace("rg-cont-ca-dev-cus", "rg-cont-ca-test-cus").replace("-1", "-2"))
-    newer = json.loads(json.dumps(newer).replace("000000000009", "000000000008"))
+    text = json.dumps(STATE).replace("rg-cont-ca-dev-cus", group).replace("app-1", "app-2").replace("sp-1", "sp-2")
+    newer = json.loads(text.replace("000000000009", "000000000008"))
     code, out = run("-Force", gone=True, case="newer", state=newer)
+    assert code == 0 and "newer deployment is still there" in out and not run.pending.exists(), out
+    assert "CALL" in out and "CALL terraform" not in out and "app-2" not in out and "sp-2" not in out, out
+    assert "deletedItems/app-1" in out and "deletedItems/sp-1" in out
+
+
+def test_one_wrong_not_found_is_not_taken_for_gone(run):
+    code, out = run("-Force", case="wrong-404")
     finished(run, code, out)
-    assert "CALL terraform" not in out and "newer deployment is still there" in out, out
+    assert "delete https://graph.microsoft.com/v1.0/applications/app-1" in out
 
 
 def test_a_damaged_list_is_not_taken_for_nothing_to_do(run):
