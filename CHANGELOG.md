@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+Deployment only: the appliance's Azure names follow the written HCW standard, and one script removes a deployment. The
+engine and the app behave as in 0.4.0. **Upgrading re-creates the deployment**: rename `prefix` to `workload` in your
+settings file and remove the old deployment first. Still **not production**; results stay hidden unless
+`CA_PUBLIC_RESULTS` is `true`.
+
 ### Changed
 
 - **Names and tags follow the written HCW standard.** 0.4.0 copied an older sibling pattern. The resource group is now
@@ -34,7 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`scripts/Remove-Appliance.ps1` removes a deployment completely**: the resource group and what is in it, the role
   assignments and the Entra registrations, recycle bin included. It works only from Terraform's own record, reads the
   subscription and tenant from it, stops when the group holds anything else, and confirms each item is gone. Tested
-  with stand-ins; an earlier draft removed a real deployment, this final version has not yet. Removed logs are no longer kept for 14 days.
+  with stand-ins; an earlier draft removed a real deployment, this final version has not yet. Removed logs are
+  no longer kept for 14 days.
 
 ### Fixed
 
