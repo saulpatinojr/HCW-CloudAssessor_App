@@ -408,7 +408,7 @@
       var tr = el('tr', 'finding' + (state.selected === i ? ' selected' : ''));
       tr.setAttribute('tabindex', '0');
       tr.appendChild(el('td', 'mono', f.criterionId));
-      tr.appendChild(el('td', null, f.severity));
+      tr.appendChild(el('td', 'sev-' + f.severity, f.severity));
       tr.appendChild(el('td', null, f.resourceName || '(estate)'));
       tr.appendChild(el('td', 'small', f.resourceType || ''));
       var fs = findingState(f);

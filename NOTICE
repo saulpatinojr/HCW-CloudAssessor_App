@@ -14,6 +14,7 @@ Foundation; Microsoft, Azure and Entra are trademarks of Microsoft Corporation. 
 in the catalog (`verify: true`) until the owner confirms it.
 
 The engine package was seeded in HCW-CloudAssessor_AddOn (its ADR-0001) and adopted here verbatim at that repository's
-main (commit d552c6c, 2026-10-10). The pane (src/cloud_assessor_appliance/web) was copied from the same tree; its theme
-tokens (theme.css) originate in the hybridcloudworks.com website repository (HCW-HybridCloudWorks,
-frontend/src/index.css). Generated reports are illustrative and are not an audit.
+main (commit d552c6c, 2026-10-10). The pane (src/cloud_assessor_appliance/web) was copied from the same tree;
+theme.css, styles.css and places.js are the design files that every HCW app shares. The page's font, Figtree
+(web/figtree.woff2), is by The Figtree Project Authors, under the SIL Open Font License 1.1 (web/figtree-OFL.txt).
+Generated reports are illustrative and are not an audit.

@@ -545,7 +545,17 @@ def test_sign_in_off_changes_nothing():
 # ----- the pane's own sign-in (CA_AUTH_CLIENT_ID): the page is served, everything else still needs a token -----
 
 CLIENT_ID = "00000000-0000-0000-0000-000000000002"
-PANE = ("/", "/index.html", "/app.js", "/styles.css", "/theme.css", "/api/sign-in")
+PANE = (
+    "/",
+    "/index.html",
+    "/app.js",
+    "/places.js",
+    "/styles.css",
+    "/theme.css",
+    "/figtree.woff2",
+    "/logo.svg",
+    "/api/sign-in",
+)
 
 
 @pytest.fixture

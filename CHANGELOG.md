@@ -22,6 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The page has the new HCW app look.** CloudAssessor's own color (purple), the Raincloud logo, the Figtree font and a
+  bar of places at the side, which moves to the foot of the screen on a phone. `web/theme.css`, `web/styles.css` and
+  `web/places.js` are the shared design files that every HCW app holds, so they are the same in the AddOn. Each severity
+  in the findings has a shape of its own before the word. What the page does, its words and its addresses are unchanged.
+- The page's font, logo and `places.js` load before sign-in, like its other files (`PANE_PATHS`). They hold no data.
+
 ## [0.5.0] - 2026-12-26
 
 Deployment only: the appliance's Azure names follow the written HCW standard, and one script removes a deployment. The

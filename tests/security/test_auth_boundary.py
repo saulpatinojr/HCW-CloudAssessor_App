@@ -21,7 +21,17 @@ class RefusingVerifier:
 
 
 OPEN = {"/api/health"}
-OPEN_WITH_PANE = OPEN | {"/", "/index.html", "/app.js", "/styles.css", "/theme.css", "/api/sign-in"}
+OPEN_WITH_PANE = OPEN | {
+    "/",
+    "/index.html",
+    "/app.js",
+    "/places.js",
+    "/styles.css",
+    "/theme.css",
+    "/figtree.woff2",
+    "/logo.svg",
+    "/api/sign-in",
+}
 
 
 def _signed_in_app(**extra):

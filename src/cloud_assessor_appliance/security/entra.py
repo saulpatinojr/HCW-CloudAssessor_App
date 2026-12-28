@@ -43,7 +43,19 @@ from cloud_assessor_appliance.security import logging as logs
 HEALTH_PATH = "/api/health"
 SIGN_IN_PATH = "/api/sign-in"
 # Exact paths, never a prefix: a file added to web/ later stays behind the token until it is listed here.
-PANE_PATHS = frozenset({"/", "/index.html", "/app.js", "/styles.css", "/theme.css", SIGN_IN_PATH})
+PANE_PATHS = frozenset(
+    {
+        "/",
+        "/index.html",
+        "/app.js",
+        "/places.js",
+        "/styles.css",
+        "/theme.css",
+        "/figtree.woff2",
+        "/logo.svg",
+        SIGN_IN_PATH,
+    }
+)
 ALGORITHM = "RS256"
 MAX_TOKEN_BYTES = 16 * 1024
 MAX_JWKS_BYTES = 256 * 1024
