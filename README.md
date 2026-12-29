@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/banner.svg" alt="Cloud Assessor banner: the product name, the line 'Score an Azure estate against FinOps, Well-Architected cost and Zero Trust criteria, read-only', the Hybrid Cloud Works wordmark, and a small network of resources linked to a three-bar scorecard, on a dark grid." width="100%">
+  <img src=".github/assets/banner.svg" alt="Cloud Assessor banner in the app's own purple: the Hybrid Cloud Works logo and name, the product name and the words 'Score an Azure estate against FinOps, Well-Architected cost and Zero Trust criteria, read-only', beside three resources, each linked to a score bar. It has a light and a dark version." width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <a href="pyproject.toml"><img alt="Python 3.15" src="https://img.shields.io/badge/python-3.15-3776AB?logo=python&logoColor=white"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="status: not production" src="https://img.shields.io/badge/status-not%20production-F59E0B">
-  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn"><img alt="lab edition repository" src="https://img.shields.io/badge/lab%20edition-HCW--CloudAssessor__AddOn-22C55E?logo=github"></a>
+  <a href="https://github.com/saulpatinojr/HCW-CloudAssessor_AddOn"><img alt="lab edition repository" src="https://img.shields.io/badge/lab%20edition-HCW--CloudAssessor__AddOn-733F83?logo=github"></a>
 </p>
 
 I'm an Azure architect, and I kept reviewing container estates by hand: AKS clusters, Container Apps and registries,
