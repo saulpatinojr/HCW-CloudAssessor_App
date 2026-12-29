@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+The page gets the look that the Hybrid Cloud Works website and every HCW app now share: the Raincloud logo, CloudAssessor's own
+purple and the Figtree font. The engine, its criteria and every result are the same as in 0.5.0. Upgrading needs no change to
+your settings and re-creates nothing. Still **not production**; results stay hidden unless `CA_PUBLIC_RESULTS` is `true`.
+
 ### Changed
 
 - **The page has the new HCW app look.** CloudAssessor's own color (purple), the Raincloud logo, the Figtree font and a
