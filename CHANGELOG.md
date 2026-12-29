@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The README pictures have the new HCW app look.** The banner (`.github/assets/banner.svg`) is redrawn in Cloud
+  Assessor's own purple, with the Raincloud logo and the Figtree lettering, and it follows the reader's light or dark
+  setting. The banner's description and the badge colors follow. No behavior changes.
+
 ## [0.6.0] - 2026-12-28
 
 The page gets the look that the Hybrid Cloud Works website and every HCW app now share: the Raincloud logo, CloudAssessor's own
