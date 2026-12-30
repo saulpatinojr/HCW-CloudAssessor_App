@@ -145,7 +145,9 @@ def test_two_releases_for_one_tag_are_refused(github):
     state, _ = github
     state["answer"] = answer([release(draft=True), release()])
     code, message = guard.check(REPO, TAG)
-    assert code == 1 and "2 releases exist for v1.2.3" in message and "Nothing was built, attested or attached" in message
+    assert (
+        code == 1 and "2 releases exist for v1.2.3" in message and "Nothing was built, attested or attached" in message
+    )
 
 
 def test_every_page_of_releases_is_read(github):
@@ -169,7 +171,10 @@ def test_every_page_of_releases_is_read(github):
         (subprocess.CompletedProcess(["gh"], 0, '{"message": "Not Found"}', ""), "did not come back as a list"),
         (subprocess.CompletedProcess(["gh"], 0, '["v1.2.3"]', ""), "did not come back as a list"),
         (subprocess.CompletedProcess(["gh"], 0, '[{"tag_name": "v1.2.3"}]', ""), "files of the release"),
-        (subprocess.CompletedProcess(["gh"], 0, '[{"tag_name": "v1.2.3", "assets": [{}]}]', ""), "files of the release"),
+        (
+            subprocess.CompletedProcess(["gh"], 0, '[{"tag_name": "v1.2.3", "assets": [{}]}]', ""),
+            "files of the release",
+        ),
         (subprocess.CompletedProcess(["gh"], 0, '[{"tag_name": "v1.2.3", "assets": {}}]', ""), "files of the release"),
     ],
 )
@@ -212,7 +217,9 @@ def test_the_three_files_are_the_ones_the_workflow_attaches():
     assert "--package cloud-assessor-core" in text
 
 
-@pytest.mark.parametrize("tag", ["", "1.2.3", "v1.2", "vtest", "v1.2.3-rc.1", "v01.2.3", "refs/tags/v1.2.3", "v1.2.3\n"])
+@pytest.mark.parametrize(
+    "tag", ["", "1.2.3", "v1.2", "vtest", "v1.2.3-rc.1", "v01.2.3", "refs/tags/v1.2.3", "v1.2.3\n"]
+)
 def test_only_a_plain_version_tag_is_asked_about(github, capsys, tag):
     _, calls = github
     assert guard.main(["--repo", REPO, "--tag", tag]) == 2
@@ -297,7 +304,8 @@ def test_the_script_as_the_workflow_runs_it_against_a_stand_in_gh(tmp_path, answ
     )  # fmt: skip
     assert result.returncode == code, result.stdout + result.stderr
     assert words in result.stdout + result.stderr
-    assert (tmp_path / "gh.log").read_text(encoding="utf-8") == f"gh api --paginate repos/{REPO}/releases?per_page=100\n"
+    asked = (tmp_path / "gh.log").read_text(encoding="utf-8")
+    assert asked == f"gh api --paginate repos/{REPO}/releases?per_page=100\n", "one read-only question"
 
 
 def test_the_release_script_is_stdlib_only_and_only_reads():
@@ -553,7 +561,7 @@ def test_the_image_release_asks_before_it_builds_and_tags_the_digest_last():
         "DIGEST": "${{ steps.build.outputs.digest }}",
         "VERSION": "${{ steps.version.outputs.version }}",
     }
-    assert "${{" not in run and '=~ ^sha256:[0-9a-f]{64}$' in run
+    assert "${{" not in run and "=~ ^sha256:[0-9a-f]{64}$" in run
     version_tag = 'docker buildx imagetools create --tag "${IMAGE}:v${VERSION}" "${IMAGE}@${DIGEST}"'
     commit_tag = 'docker buildx imagetools create --tag "${IMAGE}:sha-${GITHUB_SHA}" "${IMAGE}@${DIGEST}"'
     assert run.index("exit 1") < run.index(version_tag) < run.index(commit_tag)
