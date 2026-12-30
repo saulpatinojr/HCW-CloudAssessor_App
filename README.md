@@ -342,10 +342,15 @@ the engine starts to be released on its own schedule.
    [publish-core.yml](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/publish-core.yml) and on
    [publish-images.yml](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/publish-images.yml),
    branch `main`. A manual run runs the same checks as the tag, builds, proves and scans, and publishes nothing. Both
-   must be green on the exact commit you are about to tag; if one is red, the tag would fail the same way. Leave the
-   **Use workflow from** box on `main`: a manual run on any other branch, or on a tag, stops at its first step and
-   says so, because a manual run on a `v*` tag would otherwise publish that version a second time.
-4. Tag `main` and push the tag. PowerShell, with the version you chose in place of `X.Y.Z`:
+   must be green on the exact commit you are about to tag; if one is red, the tag would fail the same way. Start them
+   fresh, after the last merge: if anything was merged since a dry run, that dry run is about an older commit, so run
+   both again. Each dry run also asks whether the version is already published (the step "This version is not already
+   published"), the same question the tag will ask. Leave the **Use workflow from** box on `main`: a manual run on any
+   other branch, or on a tag, stops at its first step and says so, because a manual run on a `v*` tag would otherwise
+   publish that version a second time.
+4. Tag the newest commit of `main`, the one both dry runs passed on, and push the tag. Only a tag of the form
+   `vX.Y.Z` starts the three workflows; anything else (`vtest`, `v1.2.3-rc.1`) starts nothing. PowerShell, with the
+   version you chose in place of `X.Y.Z`:
 
    ```powershell
    git switch main; git pull origin main; git tag -a vX.Y.Z -m "Cloud Assessor X.Y.Z"; git push origin vX.Y.Z
@@ -353,11 +358,43 @@ the engine starts to be released on its own schedule.
 
 5. Open the Actions tab and wait for `release`, `publish-core` and `publish-images` to finish. If one stops at the version
    check, nothing was built or published: the message names the file that disagrees, and the version must move on,
-   because the tag stays.
+   because the tag stays. If one stops anywhere else, read "If a release stops half-way" below before you press
+   **Re-run jobs**.
 6. Confirm the result: the [release page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases) lists the
    release with the wheel, the sdist and the provenance file `cloud_assessor_core-X.Y.Z.intoto.jsonl` (if that third
-   file is missing, the wheel is still good to use: open the `publish-core` run, read the step "Attach the provenance
-   of the wheel and sdist", and re-run the failed job), and `GET /api/health` of a deployed appliance reports `X.Y.Z` in `version`.
+   file is missing, the wheel is still good to use; "If a release stops half-way" below says what to do), and
+   `GET /api/health` of a deployed appliance reports `X.Y.Z` in `version`.
+
+**If a release stops half-way, or someone presses Re-run jobs.** A published version never changes: the lab edition
+pins the wheel by its sha256 (the fingerprint of the file), and deployments use the image by its digest. So before it
+builds anything, each publish workflow asks whether its part of the version is already out, in a step named "This
+version is not already published":
+
+- `publish-core.yml` asks GitHub whether the release already holds the wheel, the sdist or the provenance file
+  (`scripts/refuse-published-release.py`). Its uploads can no longer overwrite a file: an upload that finds a file of
+  the same name fails.
+- `publish-images.yml` asks Docker Hub whether the image tag `vX.Y.Z` already exists
+  (`scripts/refuse-published-tag.sh`). The image is pushed without a tag first and gets its `vX.Y.Z` tag last, after
+  the attestation, so a run that stops earlier leaves no version tag.
+
+If the answer is yes, the step is red and says "this version is already published; nothing was changed". If it cannot
+get an answer (GitHub or Docker Hub did not reply, or replied with an error), the step is also red and says "could not
+tell": it never guesses. `release.yml` needs no such step: it leaves a release that exists alone.
+
+| What happened | What a re-run does | What to do |
+|---------------|--------------------|------------|
+| The release finished, and someone pressed **Re-run jobs** | Both publish workflows stop at "This version is not already published". Nothing is rebuilt or replaced. | Nothing. If a change is needed, release the next version. |
+| The step says "could not tell" | Nothing was built or published. | Press **Re-run failed jobs**. For Docker Hub, an answer of "HTTP 429" (too many requests) often means the tag exists, so look at the repository `hybridcloudworks/img-ca-appliance-app` on Docker Hub first. |
+| `publish-core` failed before any file was attached (the build, a check, or the attest step) | It builds again and attaches the three files. | If the cause was outside the repository (an outage), press **Re-run failed jobs**. If the cause is in the code or a workflow, a re-run cannot pick up a fix, because it runs the tagged commit: release the next patch version. |
+| `publish-core` attached the wheel and the sdist, and the provenance file is missing | It stops: "the release stopped half-way". The attached files stay as they are. | The wheel is good to use, and GitHub still holds its proof (the first command under "Checking where a wheel was built"). For a release that also carries the provenance file, release the next patch version. |
+| `publish-core` attached only one of the wheel and the sdist | It stops: "the release stopped half-way". | Release the next patch version. |
+| `publish-images` failed before the `vX.Y.Z` image tag was given (the build, the scan, the push or the attestation) | It builds a new image and finishes. | Press **Re-run failed jobs**. Docker Hub may keep the first image as a digest that no tag points at; nothing uses it. |
+| `publish-images` failed after the `vX.Y.Z` image tag was given | It stops: the version is published. | Nothing: the image is out and attested. Only the extra `sha-<commit>` tag or the run's summary can be missing; the digest is on the repository's Tags page on Docker Hub. |
+
+"Release the next patch version" means the release steps above with `X.Y.Z` raised by one in its last number (0.6.1
+after 0.6.0): a tag cannot be moved or used twice. Do not delete a file from a release, or a tag from Docker Hub, to
+make a re-run pass: nothing checks that the rebuilt file is the same byte for byte, and something may already have
+pinned the one that was there.
 
 </details>
 
