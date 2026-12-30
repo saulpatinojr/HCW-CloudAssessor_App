@@ -228,7 +228,9 @@ def test_the_security_workflow_can_be_started_by_hand_without_changing_what_it_d
     assert triggers["workflow_dispatch"] is None, "no inputs: a manual run must behave like the scheduled one"
     assert triggers["schedule"] == [{"cron": "23 6 * * 1"}]
     text = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
-    assert text.count("github.event_name") == 1
+    # The concurrency block names the event as well. It decides which runs share a group, not what a run does, so
+    # the jobs alone are counted here; test_a_run_on_main_is_never_cancelled... holds the block itself.
+    assert text.split("\njobs:\n", 1)[1].count("github.event_name") == 1
     assert doc["jobs"]["dependency-review"]["if"] == "github.event_name == 'pull_request'"
     assert "secret-scan" in doc["jobs"] and "gitleaks/gitleaks-action@" in text
 
@@ -323,3 +325,37 @@ def test_no_checkout_in_any_workflow_leaves_the_token_on_disk():
                 found += 1
                 assert (step.get("with") or {}).get("persist-credentials") is False, path.name
     assert found >= 16, f"only {found} checkouts found; the workflow list or the YAML shape changed"
+
+
+PER_COMMIT_ON_PUSH = "${{ github.event_name == 'push' && github.sha || github.ref }}"
+
+
+def test_every_workflow_has_a_concurrency_group_and_every_job_a_time_limit():
+    """Without `concurrency` two runs for one pull request both run to the end; without `timeout-minutes` a job that
+    hangs runs for GitHub's default of six hours."""
+    for path in WORKFLOWS:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert isinstance(doc.get("concurrency"), dict), f"{path.name} has no concurrency block"
+        for name, job in doc["jobs"].items():
+            assert isinstance(job.get("timeout-minutes"), int), f"{path.name}: the job {name} has no timeout-minutes"
+
+
+def test_a_run_on_main_is_never_cancelled_and_a_newer_push_replaces_a_pull_request_run():
+    """The group of a push is named after its commit, so the next merge can neither cancel the run of the commit before
+    it nor take its place in the queue. Only a pull request's older run is cancelled."""
+    for name in ("ci.yml", "security.yml"):
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        prefix = name.removesuffix(".yml")
+        assert doc["concurrency"] == {
+            "group": f"{prefix}-${{{{ github.workflow }}}}-{PER_COMMIT_ON_PUSH}",
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+        }, name
+
+
+def test_a_tag_run_is_never_cancelled_and_shares_its_group_with_no_other_tag_or_workflow():
+    """A release cannot be taken back, so a run that a `v*` tag started always finishes. The group holds the workflow's
+    own name and the full ref, so two tags, a tag and a branch, and the three workflows of one tag never share one."""
+    for name in ("release.yml", "publish-core.yml", "publish-images.yml"):
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        prefix = name.removesuffix(".yml")
+        assert doc["concurrency"] == {"group": f"{prefix}-${{{{ github.ref }}}}", "cancel-in-progress": False}, name

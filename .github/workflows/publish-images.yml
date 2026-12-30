@@ -19,11 +19,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One run at a time for each tag, and never cancelled: a published image cannot be taken back, so a run
+# that has started is always allowed to finish. The group is named after the full ref (refs/tags/v1.2.3 for a tag,
+# refs/heads/main for a dry run), so two tags never wait for each other, and a run on a branch can never hold up
+# or replace a tag's run. Each workflow a tag starts has a group of its own, so they do not wait for each other.
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: false
 env:
   IMAGE: docker.io/hybridcloudworks/img-ca-appliance-app
 jobs:
   build-scan-publish:
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write

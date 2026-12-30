@@ -24,6 +24,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Workflow runs no longer get in each other's way, and no job can hang for hours.** Every workflow now has a
+  `concurrency` block (the setting that says which runs may not run at the same time). In `ci.yml` and `security.yml` a
+  newer push to a pull request cancels the older run for that pull request. A run on `main` is in a group named after
+  its commit, so the next merge can never cancel it or take its place. A run started by hand or on a schedule waits its
+  turn. The three workflows that a `v*` tag starts (`release.yml`, `publish-core.yml`, `publish-images.yml`) each have a
+  group of their own for each tag and are never cancelled, because a release cannot be taken back. Every job that had
+  no `timeout-minutes` (15 of them) now has one; without it a job that hangs runs for GitHub's default of six hours. The
+  checks get 5 or 10 minutes, about three times their longest successful run in the last 30 runs or more. The release
+  jobs get 10 to 45 minutes, far more than they have ever needed (the longest took 89 seconds), because stopping a
+  half-finished release is worse than waiting. No job is renamed, so the required checks are the same.
+  `tests/unit/test_workflows.py` holds the blocks and the limits.
 - **The logo file no longer carries an embedded file-credential record.** `src/cloud_assessor_appliance/web/logo.svg`
   held a C2PA record that the tool that saved it had added. Only that metadata is gone: the drawing is the same, and
   the file goes from 8.3 KB to 0.6 KB. No behavior changes.
