@@ -54,6 +54,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   anything is checked out or built. A tag push behaves as before, and so does a dry run on `main`. `release.yml` starts
   only on a tag push, so it needed no change. No job is renamed, so the required checks are the same.
   `tests/unit/test_workflows.py` holds the step, its condition and the conditions of the publishing steps.
+- **A release that is already published is not published again.** The fix above stops a run started by hand. It did
+  not stop **Re-run jobs** on an old release run, which keeps the tag: `publish-core.yml` would have built the wheel
+  again and put it over the one the lab edition pins by its sha256 (the uploads used `--clobber`, which replaces a
+  file), and `publish-images.yml` would have built a new image and moved the version tag to it. Now each of the two
+  asks first, in a step named "This version is not already published", and stops when the answer is yes or when it
+  cannot get an answer: `scripts/refuse-published-release.py` asks GitHub whether the release already holds the wheel,
+  the sdist or the provenance file, and `scripts/refuse-published-tag.sh` asks Docker Hub whether the image tag
+  exists (the script HCW-CloudCrawler_App uses). The dry runs ask the same question about the version they rehearse.
+  The uploads lost `--clobber`, so an upload that finds a file of the same name fails. The image is now pushed
+  without a tag and gets its `vX.Y.Z` tag last, after the attestation, so an image run that stops half-way leaves no
+  version tag and can be re-run; a wheel release that stopped after a file was attached cannot be finished by a
+  re-run, and the way on is the next patch version. Every publishing step now also needs the event to be a tag push,
+  not only the ref to be a tag. The three workflows a tag starts now start only for a tag of the form `vX.Y.Z`
+  (`v[0-9]+.[0-9]+.[0-9]+`), not for any tag that begins with `v`; every tag this repository has is of that form.
+  The check covers versions released from this change onward: a re-run uses the workflow as it was when its run
+  started, so the v0.4.0, v0.5.0 and v0.6.0 release runs must not be re-run (GitHub stops offering that 30 days
+  after a run started, at the end of January 2027).
+  The step that reports image-scan findings no longer prints "the register pass did not run" after a run that
+  stopped before the scan. No job is renamed. What to do before a release, on a re-run and after a release that
+  stopped half-way is in [README.md](README.md), "Releasing and versioning".
+  `tests/unit/test_refuse_published.py` holds the two scripts and the order of the steps.
 
 ## [0.6.0] - 2026-12-28
 

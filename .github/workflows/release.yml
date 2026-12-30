@@ -1,5 +1,7 @@
 # Actions are pinned to full commit SHAs (version in the trailing comment); Dependabot (github-actions ecosystem) proposes updates.
-# Creates the GitHub Release for a v* tag from the matching CHANGELOG.md section (publish-core.yml attaches the wheel;
+# Creates the GitHub Release for a vMAJOR.MINOR.PATCH tag (the filter below, the same one publish-core.yml and
+# publish-images.yml use; a tag such as vtest or v1.2.3-rc.1 starts no run) from the matching CHANGELOG.md section
+# (publish-core.yml attaches the wheel;
 # publish-images.yml prints the appliance digest in its summary). Uses gh with GITHUB_TOKEN; no third-party action.
 # Two jobs, so the write permission exists only where a release is really created:
 #   check   (contents: read)  the tag, every package version, the changelog and the tagged commit must agree
@@ -10,7 +12,7 @@
 name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 permissions:
   contents: read
 # One run at a time for each tag, and never cancelled: a GitHub Release cannot be taken back, so a run

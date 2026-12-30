@@ -241,7 +241,10 @@ def test_the_register_pass_runs_after_the_gate_with_the_gates_database_and_does_
         assert "cache-dir" not in step["with"], "both Trivy steps use the same database folder"
     steps = _steps()
     report = steps[register_at + 1]
-    assert report["if"] == "always()", "the report step runs even when the register pass broke"
+    # It runs even when the register pass broke or the gate failed, but only when the gate ran at all: after a run
+    # that an earlier step stopped (a guard, the version check) nothing was scanned and there is nothing to report.
+    assert gate["id"] == "scan"
+    assert report["if"] == "always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure')"
     assert "continue-on-error" not in report
     assert options["output"].split("/")[-1] in report["env"]["REPORT"]
     run = report["run"]
@@ -249,7 +252,7 @@ def test_the_register_pass_runs_after_the_gate_with_the_gates_database_and_does_
     assert "exit 1" not in run and "::error" not in run
     assert '.SchemaVersion == 2 and (.Results | type == "array")' in run, "an unreadable report is not a pass"
     assert run.index("SchemaVersion") < run.index("rows="), "the report is checked before it is read"
-    push = next(i for i, s in enumerate(steps) if isinstance(s.get("with"), dict) and s["with"].get("push") is True)
+    push = next(i for i, s in enumerate(steps) if "push=true" in str((s.get("with") or {}).get("outputs", "")))
     assert register_at < push, "the register pass runs before anything is pushed"
 
 
