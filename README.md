@@ -381,6 +381,11 @@ If the answer is yes, the step is red and says "this version is already publishe
 get an answer (GitHub or Docker Hub did not reply, or replied with an error), the step is also red and says "could not
 tell": it never guesses. `release.yml` needs no such step: it leaves a release that exists alone.
 
+The check protects versions released from the commit that added it onward. A re-run uses the workflow as it was
+when the run first started, so the release runs of v0.4.0, v0.5.0 and v0.6.0 do not have it: do not press
+**Re-run jobs** on those. GitHub allows a re-run for 30 days after a run started, so their button goes away by itself
+at the end of January 2027.
+
 | What happened | What a re-run does | What to do |
 |---------------|--------------------|------------|
 | The release finished, and someone pressed **Re-run jobs** | Both publish workflows stop at "This version is not already published". Nothing is rebuilt or replaced. | Nothing. If a change is needed, release the next version. |
@@ -388,6 +393,7 @@ tell": it never guesses. `release.yml` needs no such step: it leaves a release t
 | `publish-core` failed before any file was attached (the build, a check, or the attest step) | It builds again and attaches the three files. | If the cause was outside the repository (an outage), press **Re-run failed jobs**. If the cause is in the code or a workflow, a re-run cannot pick up a fix, because it runs the tagged commit: release the next patch version. |
 | `publish-core` attached the wheel and the sdist, and the provenance file is missing | It stops: "the release stopped half-way". The attached files stay as they are. | The wheel is good to use, and GitHub still holds its proof (the first command under "Checking where a wheel was built"). For a release that also carries the provenance file, release the next patch version. |
 | `publish-core` attached only one of the wheel and the sdist | It stops: "the release stopped half-way". | Release the next patch version. |
+| `publish-core` attached all three files, and a later step failed (publishing to PyPI, if that is ever switched on) | It stops: the version is published. | The release on GitHub is complete. To get a version onto PyPI, release the next patch version. |
 | `publish-images` failed before the `vX.Y.Z` image tag was given (the build, the scan, the push or the attestation) | It builds a new image and finishes. | Press **Re-run failed jobs**. Docker Hub may keep the first image as a digest that no tag points at; nothing uses it. |
 | `publish-images` failed after the `vX.Y.Z` image tag was given | It stops: the version is published. | Nothing: the image is out and attested. Only the extra `sha-<commit>` tag or the run's summary can be missing; the digest is on the repository's Tags page on Docker Hub. |
 

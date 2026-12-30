@@ -68,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   re-run, and the way on is the next patch version. Every publishing step now also needs the event to be a tag push,
   not only the ref to be a tag. The three workflows a tag starts now start only for a tag of the form `vX.Y.Z`
   (`v[0-9]+.[0-9]+.[0-9]+`), not for any tag that begins with `v`; every tag this repository has is of that form.
+  The check covers versions released from this change onward: a re-run uses the workflow as it was when its run
+  started, so the v0.4.0, v0.5.0 and v0.6.0 release runs must not be re-run (GitHub stops offering that 30 days
+  after a run started, at the end of January 2027).
   The step that reports image-scan findings no longer prints "the register pass did not run" after a run that
   stopped before the scan. No job is renamed. What to do before a release, on a re-run and after a release that
   stopped half-way is in [README.md](README.md), "Releasing and versioning".
