@@ -20,7 +20,6 @@ def test_workflow_set_is_complete():
         "publish-core.yml",
         "publish-images.yml",
         "register-expiry.yml",
-        "rehearse-self-merging-pr.yml",
         "release.yml",
         "repository-admin.yml",
         "security.yml",
