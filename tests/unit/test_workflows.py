@@ -359,3 +359,64 @@ def test_a_tag_run_is_never_cancelled_and_shares_its_group_with_no_other_tag_or_
         doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
         prefix = name.removesuffix(".yml")
         assert doc["concurrency"] == {"group": f"{prefix}-${{{{ github.ref }}}}", "cancel-in-progress": False}, name
+
+
+MANUAL_RUN_ONLY_ON_MAIN = "github.event_name != 'push' && github.ref != 'refs/heads/main'"
+ON_A_TAG = "startsWith(github.ref, 'refs/tags/v')"
+# Every step that publishes, by a word of its own, and the condition it must keep. They are switched on by the ref, so
+# the guard below is what stops a run started by hand on a v* tag from reaching them.
+PUBLISHING_STEPS = {
+    "publish-core.yml": {
+        "actions/attest-build-provenance@": ON_A_TAG,
+        'gh release upload "$tag" dist/* --clobber': ON_A_TAG,
+        'gh release upload "$tag" "$provenance" --clobber': ON_A_TAG,
+        "uv publish": f"{ON_A_TAG} && vars.PYPI_ENABLED == 'true'",
+    },
+    "publish-images.yml": {
+        "docker/login-action@": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+        "push: true": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+        "actions/attest-build-provenance@": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+    },
+}
+
+
+def _publishing_words(step: dict) -> str:
+    pushes = "push: true" if (step.get("with") or {}).get("push") is True else ""
+    return "\n".join([step.get("uses", ""), step.get("run", ""), pushes])
+
+
+def test_a_manual_run_is_only_allowed_on_main_and_fails_at_once_elsewhere():
+    """Run workflow lets a person choose a `v*` tag as the ref. The publishing steps look only at the ref, so without
+    this guard such a run would build the version again: a new wheel in place of the one the lab edition pins by its
+    sha256, and an image tag moved to a new digest. The first step of each publish workflow stops any run that no tag
+    push started unless it is on main. A tag push and a manual run on main skip it, so both behave as before."""
+    for name, publishing in PUBLISHING_STEPS.items():
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        assert set(doc[True]) == {"push", "workflow_dispatch"}, f"{name}: a new trigger needs its own look at the guard"
+        assert doc[True]["push"] == {"tags": ["v*"]} and doc[True]["workflow_dispatch"] is None, name
+        (job,) = doc["jobs"].values()
+        assert "if" not in job and "needs" not in job, f"{name}: the job's first step is the first thing that runs"
+        first, *rest = job["steps"]
+        assert first["name"] == "A manual run is only allowed on main", name
+        assert first["if"] == MANUAL_RUN_ONLY_ON_MAIN, name
+        # The ref reaches the shell through env, never pasted into the script, and the step uses nothing else.
+        assert set(first) == {"name", "if", "env", "run"} and first["env"] == {"REF": "${{ github.ref }}"}, name
+        run = first["run"]
+        assert "${{" not in run and "::error::" in run and "$REF" in run, name
+        assert run.rstrip().splitlines()[-1] == "exit 1", f"{name}: the step must fail the job"
+        # Nothing is fetched, set up or built before it, and no later step runs once it has failed.
+        assert "actions/checkout@" in rest[0]["uses"], name
+        for step in rest:
+            condition = str(step.get("if", ""))
+            skipped_after_a_failure = not re.search(r"\b(always|failure|cancelled)\(\)", condition)
+            assert skipped_after_a_failure or step.get("name") == "Report the findings the register does not accept", (
+                f"{name}: '{step.get('name')}' would still run after the guard failed"
+            )
+        # The publishing steps keep the conditions they had.
+        for word, condition in publishing.items():
+            found = [s for s in rest if word in _publishing_words(s)]
+            assert len(found) == 1, f"{name}: expected one step with '{word}', found {len(found)}"
+            assert found[0]["if"] == condition, f"{name}: the step with '{word}' changed its condition"
+    # release.yml creates the GitHub Release and starts only on a tag push: there is no manual run to guard.
+    release = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    assert release[True] == {"push": {"tags": ["v*"]}}, "release.yml gained a trigger: give it the same guard"

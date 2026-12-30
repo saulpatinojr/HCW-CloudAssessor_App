@@ -30,6 +30,8 @@ permissions:
 # that has started is always allowed to finish. The group is named after the full ref (refs/tags/v1.2.3 for a tag,
 # refs/heads/main for a dry run), so two tags never wait for each other, and a run on a branch can never hold up
 # or replace a tag's run. Each workflow a tag starts has a group of its own, so they do not wait for each other.
+# A run started by hand on any ref but main, a v* tag included, is refused by the job's first step ("A manual run
+# is only allowed on main"), so the only runs that reach the build are a pushed tag's and a dry run on main.
 concurrency:
   group: publish-core-${{ github.ref }}
   cancel-in-progress: false
@@ -42,6 +44,15 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # The steps that publish are switched on by the ref being a v* tag. Run workflow lets a person pick a tag as the
+      # ref, and such a run would build that version again and replace the wheel the AddOn pins by its sha256. So a
+      # run that no tag push started stops here unless it is on main, before anything is checked out or built.
+      - name: A manual run is only allowed on main
+        if: github.event_name != 'push' && github.ref != 'refs/heads/main'
+        env: { REF: "${{ github.ref }}" }
+        run: |
+          echo "::error::a manual run is only allowed on main (this run is on $REF): Run workflow, Branch: main"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

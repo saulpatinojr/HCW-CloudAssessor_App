@@ -342,7 +342,9 @@ the engine starts to be released on its own schedule.
    [publish-core.yml](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/publish-core.yml) and on
    [publish-images.yml](https://github.com/saulpatinojr/HCW-CloudAssessor_App/actions/workflows/publish-images.yml),
    branch `main`. A manual run runs the same checks as the tag, builds, proves and scans, and publishes nothing. Both
-   must be green on the exact commit you are about to tag; if one is red, the tag would fail the same way.
+   must be green on the exact commit you are about to tag; if one is red, the tag would fail the same way. Leave the
+   **Use workflow from** box on `main`: a manual run on any other branch, or on a tag, stops at its first step and
+   says so, because a manual run on a `v*` tag would otherwise publish that version a second time.
 4. Tag `main` and push the tag. PowerShell, with the version you chose in place of `X.Y.Z`:
 
    ```powershell
