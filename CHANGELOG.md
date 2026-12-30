@@ -42,6 +42,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Assessor's own purple, with the Raincloud logo and the Figtree lettering, and it follows the reader's light or dark
   setting. The banner's description and the badge colors follow. No behavior changes.
 
+### Fixed
+
+- **A publish workflow started by hand now runs only on `main`.** `publish-core.yml` (the engine wheel) and
+  `publish-images.yml` (the appliance image) can be started by hand as a dry run, a run that builds and checks
+  everything and publishes nothing. Their publishing steps were switched on by one thing only: the ref (the branch or
+  tag the run is on) being a `v*` tag. The **Run workflow** box lets a person choose a tag as the ref, and such a run
+  would have published that version a second time: a rebuilt wheel in place of the one the lab edition pins by its
+  sha256 checksum, and the image's version tag moved to a new image. Each of the two workflows now starts with a step,
+  "A manual run is only allowed on main", that stops any run no tag push started unless it is on `main`, before
+  anything is checked out or built. A tag push behaves as before, and so does a dry run on `main`. `release.yml` starts
+  only on a tag push, so it needed no change. No job is renamed, so the required checks are the same.
+  `tests/unit/test_workflows.py` holds the step, its condition and the conditions of the publishing steps.
+
 ## [0.6.0] - 2026-12-28
 
 The page gets the look that the Hybrid Cloud Works website and every HCW app now share: the Raincloud logo, CloudAssessor's own
