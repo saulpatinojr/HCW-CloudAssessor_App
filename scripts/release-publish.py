@@ -5,19 +5,22 @@ to it afterwards (https://docs.github.com/en/code-security/concepts/supply-chain
 advice is the order used here: create a draft (a release only the repository's writers can see), attach every file,
 then publish. It is right without the setting too: nobody ever sees a release whose wheel is still missing.
 
-    python -I scripts/release-publish.py --repo OWNER/NAME --tag vX.Y.Z --notes FILE --dist DIR --provenance DIR
+    python -I scripts/release-publish.py --repo OWNER/NAME --tag vX.Y.Z --commit SHA \
+        --notes FILE --dist DIR --provenance DIR
 
 publish-core.yml runs it on a pushed tag, after the files are built, attested and checked. Stdlib only; it calls the
 GitHub CLI (`gh`, authenticated by `GH_TOKEN` in the workflow). In order:
 
 1. Stop when a file or the notes are missing or empty, or when any release, a draft included, exists for the tag.
 2. `gh release create --draft` with the wheel, the sdist and the provenance file.
-3. Read the draft by its id until its three files are `uploaded` (bounded), and compare the names and the sha256 that
-   GitHub reports with the files here.
-4. Publish it (one request: `draft=false`), and read it back.
+3. Read the draft by its id until its three files are `uploaded` and GitHub reports a sha256 for each (bounded), and
+   compare the tag, the names and the sha256 with what is here. A draft without a sha256 is not published.
+4. Check that the tag still points at the commit this job built (`--commit`).
+5. Publish it (one request: `draft=false`), and read it back until it is public (bounded).
 
-A release that exists is never changed and no file is ever replaced. Until step 4 nothing is public, so after a failure
-the draft can be deleted and the job run again (README.md, "If a release stops half-way").
+A release that exists is never changed and no file is ever replaced. Until step 5 nothing is public, so after a failure
+the draft can be deleted and the job run again (README.md, "If a release stops half-way"). After the request of step 5
+the release may be public whatever the answer was, so the script then never says that nothing is.
 
 Exit 0 on success, 1 with one line per problem, 2 when the script was called wrongly. It prints no token.
 """
@@ -29,6 +32,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -54,30 +58,49 @@ sleep = time.sleep
 LOOKUP_TRIES, LOOKUP_PAUSE_SECONDS = 10, 3.0
 SETTLE_TRIES, SETTLE_PAUSE_SECONDS = 20, 6.0
 WORKFLOWS_NOTE = (
-    "GitHub answers 403 or 404 when the tagged commit changes .github/workflows/ compared with the default branch and "
-    "the token may not change workflows (https://docs.github.com/en/rest/releases/releases)"
+    "a possible cause of the 403 or 404: GitHub gives it when the commit in the release's target_commitish field (the "
+    "newest commit on the default branch when that is not set) changes .github/workflows/ compared with the default "
+    "branch, because this job's token may not change workflows (https://docs.github.com/en/rest/releases/releases)"
 )
+COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def possible_cause(text: str) -> list[str]:
+    return [WORKFLOWS_NOTE] if re.search(r"\bHTTP 40[34]\b", text) else []
+
+
 def left_behind(repo: str, text: str) -> list[str]:
     """What to say after a failure before the publish request: nothing is public, and how to clean up."""
-    lines = [
+    return [
         f"nothing was made public. If a draft is on https://github.com/{repo}/releases, delete it (the tag stays), "
-        f"then press Re-run failed jobs ({guard.HALF_WAY})"
+        f"then press Re-run failed jobs ({guard.HALF_WAY})",
+        *possible_cause(text),
     ]
-    return [*lines, WORKFLOWS_NOTE] if any(word in text for word in ("403", "404", "workflow")) else lines
 
 
-def assess(release: dict, expected: dict[str, Path], *, draft: bool) -> tuple[list[str], list[str]]:
+def after_the_request(repo: str, text: str) -> list[str]:
+    """What to say after a failure once the publish request was sent: the release may be public, so take care."""
+    return [
+        f"the publish request was sent, so the release may be public. Look at https://github.com/{repo}/releases now. "
+        "Marked Draft: delete that entry (the tag stays), then press Re-run failed jobs. Not marked Draft: it is "
+        f"published; leave it as it is and never delete it ({guard.HALF_WAY})",
+        *possible_cause(text),
+    ]
+
+
+def assess(release: dict, tag: str, expected: dict[str, Path], *, draft: bool) -> tuple[list[str], list[str]]:
     """(problems that may pass with time, problems that will not) for a release that must hold exactly `expected`."""
     waiting: list[str] = []
     wrong: list[str] = []
+    if release.get("tag_name") != tag:
+        wrong.append(f"the release is for the tag {release.get('tag_name')!r}, not {tag!r}")
     if release.get("draft") is not draft:
-        wrong.append(f"the release is not {'a draft' if draft else 'public'}")
+        # An answer can be a moment old: a release just published may still be shown as the draft it was.
+        (wrong if draft else waiting).append(f"the release is not {'a draft' if draft else 'shown as public'}")
     assets = {a.get("name"): a for a in release.get("assets") or [] if isinstance(a, dict)}
     wrong += [f"{name} is on the release but is not one of the three files" for name in assets if name not in expected]
     for name, path in expected.items():
@@ -88,7 +111,9 @@ def assess(release: dict, expected: dict[str, Path], *, draft: bool) -> tuple[li
         if asset.get("state") != "uploaded":
             waiting.append(f"{name} is in state {asset.get('state')!r}, not 'uploaded'")
         digest = asset.get("digest")
-        if digest and digest != f"sha256:{sha256_of(path)}":
+        if not digest:
+            waiting.append(f"GitHub reports no sha256 for {name}, so it cannot be compared with the attested file")
+        elif digest != f"sha256:{sha256_of(path)}":
             wrong.append(f"{name} on the release has digest {digest}, not the sha256 of the attested file")
     return waiting, wrong
 
@@ -120,8 +145,27 @@ def find_draft(repo: str, tag: str) -> tuple[int | None, str]:
     return None, reason
 
 
-def settle(repo: str, release_id: int, expected: dict[str, Path]) -> list[str]:
-    """Read the draft until its files are complete. A problem that time cannot fix ends the wait at once."""
+def tag_problems(repo: str, tag: str, commit: str) -> list[str]:
+    """Why `tag` cannot be shown to point at `commit`; empty when it does. An annotated tag is followed."""
+    path = f"repos/{repo}/git/ref/tags/{tag}"
+    for _ in range(2):
+        result = gh("api", path)
+        try:
+            target = json.loads(result.stdout)["object"] if result.returncode == 0 else {}
+            kind, sha = target.get("type"), target.get("sha")
+        except ValueError, KeyError, TypeError, AttributeError:
+            kind, sha = None, None
+        if kind != "tag":
+            break
+        path = f"repos/{repo}/git/tags/{sha}"
+    if kind != "commit":
+        detail = (result.stderr or "the answer is not a commit").strip()
+        return [f"the commit of the tag {tag} could not be read: {detail}"]
+    return [] if sha == commit else [f"the tag {tag} now points at {sha}, not at {commit}, which this job built"]
+
+
+def settle(repo: str, tag: str, release_id: int, expected: dict[str, Path], *, draft: bool) -> list[str]:
+    """Read the release until it is as it must be. A problem that time cannot fix ends the wait at once."""
     problems: list[str] = []
     for attempt in range(SETTLE_TRIES):
         if attempt:
@@ -130,7 +174,7 @@ def settle(repo: str, release_id: int, expected: dict[str, Path]) -> list[str]:
         if release is None:
             problems = [reason]
             continue
-        problems, wrong = assess(release, expected, draft=True)
+        problems, wrong = assess(release, tag, expected, draft=draft)
         if wrong:
             return wrong
         if not problems:
@@ -138,7 +182,7 @@ def settle(repo: str, release_id: int, expected: dict[str, Path]) -> list[str]:
     return problems
 
 
-def publish(repo: str, tag: str, notes: Path, dist: Path, provenance: Path) -> list[str]:
+def publish(repo: str, tag: str, commit: str, notes: Path, dist: Path, provenance: Path) -> list[str]:
     """The problems found; an empty list means the release is public and complete."""
     expected = {name: (provenance if name.endswith(".jsonl") else dist) / name for name in guard.expected_names(tag)}
     missing = [str(p) for p in (notes, *expected.values()) if not p.is_file() or p.stat().st_size == 0]
@@ -160,25 +204,24 @@ def publish(repo: str, tag: str, notes: Path, dist: Path, provenance: Path) -> l
     release_id, reason = find_draft(repo, tag)
     if release_id is None:
         return [reason, *left_behind(repo, reason)]
-    problems = settle(repo, release_id, expected)
+    problems = settle(repo, tag, release_id, expected, draft=True) or tag_problems(repo, tag, commit)
     if problems:
         return [*problems, *left_behind(repo, " ".join(problems))]
 
     made = gh("api", "--method", "PATCH", f"repos/{repo}/releases/{release_id}", "-F", "draft=false")
-    # The answer to the request can be lost after GitHub acted on it, so what counts is what the release says now.
-    final, reason = get_release(repo, release_id)
-    if final is None:
-        return [f"{reason}; the publish request was sent: look at https://github.com/{repo}/releases before a re-run"]
-    if final.get("draft") is True:
-        text = (made.stderr or made.stdout).strip()
-        return [f"the draft for {tag} could not be published: {text}", *left_behind(repo, text)]
-    waiting, wrong = assess(final, expected, draft=False)
-    if waiting or wrong:
-        return [*wrong, *waiting, "the release is public but does not match: look at the release page now"]
+    # The answer can be lost after GitHub acted on the request, and a read can be a moment old. So what counts is what
+    # the release says within the same bounded wait, and from here on nothing may say that nothing was made public.
+    problems = settle(repo, tag, release_id, expected, draft=False)
+    if problems:
+        text = (made.stderr or made.stdout).strip() if made.returncode != 0 else ""
+        refused = [f"GitHub's answer to the publish request: {text or 'none'}"] if made.returncode != 0 else []
+        return [
+            f"{tag} could not be shown to be published: {problems[0]}",
+            *problems[1:],
+            *refused,
+            *after_the_request(repo, text),
+        ]
     print(f"release {tag} is public with {', '.join(expected)}")
-    unproven = [a["name"] for a in final["assets"] if not a.get("digest")]
-    if unproven:
-        print(f"notice: GitHub reported no sha256 for {', '.join(unproven)}, so only the names were compared")
     return []
 
 
@@ -197,14 +240,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--tag", required=True, help="the tag being released, for example v0.1.0")
+    parser.add_argument("--commit", required=True, help="the commit the tag must point at, 40 hex digits")
     parser.add_argument("--notes", type=Path, required=True, help="the release notes file")
     parser.add_argument("--dist", type=Path, required=True, help="the directory holding the wheel and the sdist")
     parser.add_argument("--provenance", type=Path, required=True, help="the directory holding the provenance file")
     args = parser.parse_args(argv)
-    if not guard.TAG.fullmatch(args.tag) or not guard.REPO.fullmatch(args.repo):
-        report([f"expected --repo OWNER/NAME and --tag vMAJOR.MINOR.PATCH (got '{args.repo}', '{args.tag}')"])
+    if not (guard.TAG.fullmatch(args.tag) and guard.REPO.fullmatch(args.repo) and COMMIT.fullmatch(args.commit)):
+        got = f"'{args.repo}', '{args.tag}', '{args.commit}'"
+        report([f"expected --repo OWNER/NAME, --tag vMAJOR.MINOR.PATCH and --commit with 40 hex digits (got {got})"])
         return 2
-    problems = publish(args.repo, args.tag, args.notes, args.dist, args.provenance)
+    problems = publish(args.repo, args.tag, args.commit, args.notes, args.dist, args.provenance)
     report(problems)
     return 1 if problems else 0
 

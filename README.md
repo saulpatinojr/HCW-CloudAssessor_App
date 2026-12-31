@@ -364,10 +364,10 @@ the engine starts to be released on its own schedule.
    release with the wheel, the sdist and the provenance file `cloud_assessor_core-X.Y.Z.intoto.jsonl`, and
    `GET /api/health` of a deployed appliance reports `X.Y.Z` in `version`.
 
-**How the release becomes public.** `publish-core.yml` makes the GitHub Release in its last step
+**How the release becomes public.** `publish-core.yml` makes the GitHub Release in one step, after every check
 (`scripts/release-publish.py`). It creates a **draft** (a release only people who can write to this repository can see)
-with the wheel, the sdist and the provenance file, checks that the draft holds exactly those three files, and only then
-publishes it. So a public release is always complete. This order is also what GitHub's **immutable releases** setting
+with the wheel, the sdist and the provenance file, checks that the draft holds exactly those three files (GitHub must
+report the same sha256 for each) and that the tag still points at the commit that was built, and only then publishes it. So a public release is always complete. This order is also what GitHub's **immutable releases** setting
 needs: with that setting on, the files and the tag of a release are locked from the moment it is published, and nothing
 can be added later ([GitHub Docs](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)).
 
@@ -397,7 +397,7 @@ at the end of January 2027.
 | The step says "could not tell" | Nothing was built or published. | Press **Re-run failed jobs**. For Docker Hub, an answer of "HTTP 429" (too many requests) often means the tag exists, so look at the repository `hybridcloudworks/img-ca-appliance-app` on Docker Hub first. |
 | `publish-core` failed before it made a draft (the build, a check, or the attest step) | It builds again and makes the release. | If the cause was outside the repository (an outage), press **Re-run failed jobs**. If the cause is in the code or a workflow, a re-run cannot pick up a fix, because it runs the tagged commit: release the next patch version. |
 | `publish-core` made a draft and stopped before it published it | It stops: "an unfinished draft release exists". | Nothing is public. Open the [releases page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases), delete the entry marked **Draft** (the tag stays), then press **Re-run failed jobs**. Check the word **Draft** first: a published release is never deleted. |
-| `publish-core` says "the release is public but does not match", or a public release is missing a file | It stops: "the release stopped half-way". | This should not happen, because the files are checked before the release is published. Leave the release as it is and release the next patch version. |
+| `publish-core` says "the publish request was sent, so the release may be public", or a public release is missing a file | It stops for whatever it finds: a draft, a published version, or "the release stopped half-way". | Open the [releases page](https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases). If the entry is marked **Draft**, nothing is public: do what the row above says. If it is not marked **Draft**, it is published, and it is never deleted. With all three files it is complete and there is nothing left to do. With a file missing, which should not happen because the files are checked first, leave it as it is and release the next patch version. |
 | `publish-core` published the release, and a later step failed (publishing to PyPI, if that is ever switched on) | It stops: the version is published. | The release on GitHub is complete. To get a version onto PyPI, release the next patch version. |
 | `publish-images` failed before the `vX.Y.Z` image tag was given (the build, the scan, the push or the attestation) | It builds a new image and finishes. | Press **Re-run failed jobs**. Docker Hub may keep the first image as a digest that no tag points at; nothing uses it. |
 | `publish-images` failed after the `vX.Y.Z` image tag was given | It stops: the version is published. | Nothing: the image is out and attested. Only the extra `sha-<commit>` tag or the run's summary can be missing; the digest is on the repository's Tags page on Docker Hub. |

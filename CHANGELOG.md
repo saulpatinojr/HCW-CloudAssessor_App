@@ -39,8 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A release becomes public only when it is complete.** Until now `release.yml` published an empty GitHub Release and
   `publish-core.yml` added the wheel, the sdist and the provenance file to it afterwards. GitHub's immutable releases
   setting, which locks a release when it is published, would have refused those files. Now `publish-core.yml` makes the
-  release itself, in its last step: `scripts/release-publish.py` creates a draft (which only people who can write to the
-  repository can see) with the three files and the notes from this changelog, checks that it holds exactly those files,
+  release itself, in one step after every check: `scripts/release-publish.py` creates a draft (which only people who can write to the
+  repository can see) with the three files and the notes from this changelog, checks that it holds exactly those files
+  (GitHub must report the same sha256 for each) and that the tag still points at the commit that was built,
   and then publishes it once. `release.yml` is removed. A run that stops before the release is published leaves nothing
   public, so it can be finished: delete the draft and press **Re-run failed jobs**. Before this, a wheel release that
   stopped after a file was attached needed a new version number. `scripts/refuse-published-release.py` now stops for any

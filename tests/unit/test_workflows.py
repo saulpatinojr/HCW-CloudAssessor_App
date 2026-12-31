@@ -230,8 +230,10 @@ def test_one_step_makes_the_release_and_no_workflow_adds_a_file_to_one_or_waits_
         "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
         "GH_REPO": "${{ github.repository }}",
         "TAG": "${{ github.ref_name }}",
+        "COMMIT": "${{ github.sha }}",
     }
-    assert "${{" not in release["run"] and "--notes release-notes.md" in release["run"]
+    assert "${{" not in release["run"] and '--commit "$COMMIT"' in release["run"]
+    assert "--notes release-notes.md" in release["run"]
     # The notes are written on the dry run too, so a changelog section that cannot be read is found before the tag.
     (notes,) = [step for step in steps if "--notes-out release-notes.md" in str(step.get("run", ""))]
     assert "if" not in notes and steps.index(notes) < steps.index(release)

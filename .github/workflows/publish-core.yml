@@ -13,9 +13,9 @@
 # (README.md, "Releasing and versioning", has the command). It is the file the attest step wrote, one JSON object per
 # line; it is signed with this run's own short-lived identity (no stored key, no secret), and both files are checked
 # against it before a release exists.
-# The release is made in one step, last (scripts/release-publish.py): a DRAFT, which only the repository's writers can
-# see, with the wheel, the sdist and the provenance file; then a check that it holds exactly those files; then one
-# request that publishes it. So a public release is always complete, and it can be locked: with GitHub's "immutable
+# The release is made in one step, after every check (scripts/release-publish.py): a DRAFT, which only the repository's
+# writers can see, with the wheel, the sdist and the provenance file; then a check that it holds exactly those files
+# and that the tag still points at the commit built here; then one request that publishes it. So a public release is always complete, and it can be locked: with GitHub's "immutable
 # releases" setting on, no file can be added to a published release. A draft starts no workflow, and nothing here waits
 # for a release event: publish-images.yml starts from the same tag, and the AddOn's core-update.yml asks on a schedule
 # for the latest release, which is never a draft. A manual run (the dry run) attests nothing and creates no release, so
@@ -186,10 +186,10 @@ jobs:
       # check: GitHub's "immutable releases" setting locks a release when it is published, so no file can follow later.
       - name: Create the release as a draft with the three files, check it, then publish it once
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}", COMMIT: "${{ github.sha }}" }
         run: |
-          python -I scripts/release-publish.py --repo "$GH_REPO" --tag "$TAG" --notes release-notes.md \
-            --dist dist --provenance provenance
+          python -I scripts/release-publish.py --repo "$GH_REPO" --tag "$TAG" --commit "$COMMIT" \
+            --notes release-notes.md --dist dist --provenance provenance
       - name: PyPI trusted publishing (repository variable PYPI_ENABLED) [REVIEW REQUIRED]
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PYPI_ENABLED == 'true'
         run: uv publish --trusted-publishing always dist/*
