@@ -20,7 +20,8 @@ overview, `TODO.md` is the work queue and `REVIEW.md` lists the decisions that n
 - **Engine:** `packages/cloud-assessor-core` (pydantic only, no cloud SDK) and its criteria catalog. It is published as a
   wheel on every `v*` tag and adopted by the lab edition, `HCW-CloudAssessor_AddOn`. Engine changes are made here, never
   the other way round, and a change to its public surface reaches the lab edition at the next release: say so in the pull
-  request.
+  request. `packages/cloud-assessor-core/tests/test_public_surface.py` fails when that surface changes; if you meant it,
+  run `uv run python packages/cloud-assessor-core/tests/test_public_surface.py`, review the diff and commit it.
 - **Appliance:** `src/cloud_assessor_appliance`, the live, read-only front for one client's own Azure scope. Azure is the
   only target platform.
 - **Infrastructure:** `infrastructure/docker` (one Dockerfile, two targets) and `infrastructure/terraform/appliance-azure`.
