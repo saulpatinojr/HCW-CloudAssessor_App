@@ -18,9 +18,10 @@ GitHub CLI (`gh`, authenticated by `GH_TOKEN` in the workflow). In order:
 4. Check that the tag still points at the commit this job built (`--commit`).
 5. Publish it (one request: `draft=false`), and read it back until it is public (bounded).
 
-A release that exists is never changed and no file is ever replaced. Until step 5 nothing is public, so after a failure
-the draft can be deleted and the job run again (README.md, "If a release stops half-way"). After the request of step 5
-the release may be public whatever the answer was, so the script then never says that nothing is.
+A release that exists is never changed and no file is ever replaced. The script makes nothing public before step 5, so
+after a failure the draft can be deleted and the job run again (README.md, "If a release stops half-way"). But a person
+can publish the draft by hand while the script waits, and after the request of step 5 the release may be public whatever
+the answer was. So once the draft was asked for, no message says that nothing is public.
 
 Exit 0 on success, 1 with one line per problem, 2 when the script was called wrongly. It prints no token.
 """
@@ -74,10 +75,13 @@ def possible_cause(text: str) -> list[str]:
 
 
 def left_behind(repo: str, text: str) -> list[str]:
-    """What to say after a failure before the publish request: nothing is public, and how to clean up."""
+    """What to say after a failure before our publish request. Never that nothing is public: a person can publish the
+    draft by hand while this waits, and a published release must not be deleted."""
     return [
-        f"nothing was made public. If a draft is on https://github.com/{repo}/releases, delete it (the tag stays), "
-        f"then press Re-run failed jobs ({guard.HALF_WAY})",
+        "this job sent no publish request, but if someone pressed Publish on the draft meanwhile, the release may be "
+        f"public. Look at https://github.com/{repo}/releases now. No entry for the tag: nothing to delete. Marked "
+        "Draft: delete that entry (the tag stays), then press Re-run failed jobs. Not marked Draft: it is published; "
+        f"leave it as it is and never delete it ({guard.HALF_WAY})",
         *possible_cause(text),
     ]
 

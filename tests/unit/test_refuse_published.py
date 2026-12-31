@@ -144,13 +144,36 @@ def test_a_file_whose_upload_never_finished_still_counts_as_attached(github):
     assert code == 1 and "stopped half-way" in message
 
 
-def test_two_releases_for_one_tag_are_refused(github):
+def without_draft_flag() -> dict:
+    """A release whose answer does not say whether it is a draft: it must be treated as public."""
+    entry = release()
+    entry.pop("draft", None)
+    return entry
+
+
+@pytest.mark.parametrize(
+    ("releases", "public"),
+    [
+        ([release(draft=True), release()], True),
+        ([release(), release(draft=True)], True),
+        ([release(draft=True), without_draft_flag()], True),
+        ([release(), release()], True),
+        ([release(draft=True), release(draft=True)], False),
+    ],
+)
+def test_two_releases_for_one_tag_are_refused_and_only_a_draft_may_be_deleted(github, releases, public):
+    """GitHub locks a published release, and the tag of a deleted one can never be used for a release again. So the
+    advice may only ever be to delete a draft, and never to run the job again beside a public release."""
     state, _ = github
-    state["answer"] = answer([release(draft=True), release()])
+    state["answer"] = answer(releases)
     code, message = guard.check(REPO, TAG)
-    assert (
-        code == 1 and "2 releases exist for v1.2.3" in message and "Nothing was built, attested or attached" in message
-    )
+    assert code == 1
+    assert "2 releases exist for v1.2.3" in message and "Nothing was built, attested or attached" in message
+    assert "delete only an entry marked Draft (the tag stays)" in message
+    assert "Never delete an entry that is not marked Draft" in message
+    assert "should not be there" not in message
+    assert ("One of them is already public, so do not run the job again" in message) is public
+    assert ("All of them are marked Draft now" in message and "run the job again. If one" in message) is not public
 
 
 def test_every_page_of_releases_is_read(github):
