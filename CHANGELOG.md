@@ -34,6 +34,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   back, or, if the change is meant, run `uv run python packages/cloud-assessor-core/tests/test_public_surface.py`,
   review the diff and commit it. The engine itself does not change.
 
+### Fixed
+
+- **The release job never says "nothing was made public" once a draft may exist.** A person can press Publish on the
+  draft while `scripts/release-publish.py` still waits for GitHub. The script then stopped with "nothing was made public"
+  and the advice to delete the entry, although it was public. GitHub's
+  [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+  setting is on, so the tag of a deleted release could never be used for a release again. Now it says that the job sent no
+  publish request, that the release may be public all the same, and to delete only an entry marked "Draft". The files of
+  a release and their names are the same.
+
 ### Changed
 
 - **A release becomes public only when it is complete.** Until now `release.yml` published an empty GitHub Release and

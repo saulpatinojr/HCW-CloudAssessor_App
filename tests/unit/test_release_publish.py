@@ -66,6 +66,7 @@ class FakeGitHub:
         self.failed_reads = options.pop("failed_reads", 0)  # reads of the draft by id that fail
         self.patch_error = options.pop("patch_error", None)
         self.patch_works = options.pop("patch_works", self.patch_error is None)  # what GitHub did, whatever it said
+        self.by_hand = options.pop("by_hand", False)  # a person presses Publish on the draft while the script waits
         self.final_read_fails = options.pop("final_read_fails", False)
         assert not options, options
 
@@ -103,7 +104,7 @@ class FakeGitHub:
         if self.create_error:
             if self.partial_draft:
                 one = [{"name": WHEEL, "state": "open"}]
-                self.releases.append({"id": 77, "tag_name": args[2], "draft": True, "assets": one})
+                self.releases.append({"id": 77, "tag_name": args[2], "draft": not self.by_hand, "assets": one})
             return Done(1, stderr=self.create_error)
         assets = []
         for path in map(Path, args[args.index("--notes-file") + 2 :]):
@@ -115,7 +116,9 @@ class FakeGitHub:
                 assets.append(asset)
         if self.stray:
             assets.append({"name": self.stray, "state": "uploaded"})
-        self.releases.append({"id": 77, "tag_name": args[2], "draft": "--draft" in args, "assets": assets})
+        self.releases.append(
+            {"id": 77, "tag_name": args[2], "draft": "--draft" in args and not self.by_hand, "assets": assets}
+        )
         if self.twice:
             self.releases.append({"id": 78, "tag_name": args[2], "draft": True, "assets": []})
         return Done(0)
@@ -217,13 +220,13 @@ def test_a_listing_that_fails_stops_before_anything_is_created(run):
 def test_a_draft_that_cannot_be_created_leaves_nothing_public_and_says_what_to_do(run, error):
     code, said, fake = run(create_error=error)
     assert code == 1 and error in said and "PATCH" not in fake.verbs()
-    assert "nothing was made public" in said and "delete it (the tag stays), then press Re-run failed jobs" in said
+    assert no_request_was_sent(said) and "No entry for the tag: nothing to delete" in said
     assert (rp.WORKFLOWS_NOTE in said) is ("403" in error)
 
 
 def test_a_create_that_fails_part_way_leaves_a_draft_that_is_never_published_or_changed(run):
     code, said, fake = run(create_error="HTTP 502: upload failed", partial_draft=True)
-    assert code == 1 and "HTTP 502: upload failed" in said and "nothing was made public. If a draft is on" in said
+    assert code == 1 and "HTTP 502: upload failed" in said and no_request_was_sent(said)
     assert fake.verbs() == ["list", "create"] and fake.releases[0]["draft"] is True
     # The next run finds that draft, stops at once and leaves it to a person.
     code, said, again = run(releases=fake.releases)
@@ -257,7 +260,7 @@ def test_the_403_and_404_hint_needs_a_real_http_403_or_404(text):
 )
 def test_a_draft_that_is_not_exactly_the_three_attested_files_is_never_published(run, options, words):
     code, said, fake = run(**options)
-    assert code == 1 and words in said and "nothing was made public" in said
+    assert code == 1 and words in said and no_request_was_sent(said)
     assert "PATCH" not in fake.verbs() and all(r["draft"] for r in fake.releases)
     # Every wait has an end, and a problem that time cannot fix is not waited for.
     assert len(fake.waits) < rp.SETTLE_TRIES
@@ -274,7 +277,7 @@ def test_a_slow_github_is_waited_for(run, options):
 def test_a_github_that_reports_no_sha256_stops_the_release_unpublished_after_the_bounded_wait(run):
     code, said, fake = run(digest=None)
     assert code == 1 and all(f"GitHub reports no sha256 for {name}" in said for name in THREE)
-    assert "nothing was made public" in said and "PATCH" not in fake.verbs()
+    assert no_request_was_sent(said) and "PATCH" not in fake.verbs()
     assert len(fake.waits) == rp.SETTLE_TRIES - 1
 
 
@@ -283,11 +286,37 @@ def test_a_tag_without_an_object_of_its_own_is_followed_too(run):
     assert code == 0 and fake.verbs().count("tag") == 1
 
 
+@pytest.mark.parametrize(
+    ("options", "words"),
+    [
+        ({}, "the release is not a draft"),
+        ({"points_at": "c" * 40}, "the release is not a draft"),
+        ({"twice": True}, f"2 releases now exist for {TAG}; they are left as they are"),
+        ({"hidden_lists": 999}, f"the draft for {TAG} could not be found after it was created"),
+        ({"create_error": "HTTP 502: upload failed", "partial_draft": True}, "HTTP 502: upload failed"),
+    ],
+)
+def test_a_draft_that_someone_published_by_hand_is_never_called_unpublished(run, options, words):
+    """A person can press Publish while the script waits; the tag of a deleted published release is lost for good."""
+    code, said, fake = run(by_hand=True, **options)
+    assert code == 1 and words in said and no_request_was_sent(said)
+    assert "PATCH" not in fake.verbs() and fake.releases[0]["draft"] is False
+
+
+def no_request_was_sent(said: str) -> bool:
+    """Before our own publish request: say so, and still tell to delete only an entry that is marked Draft."""
+    return "this job sent no publish request" in said and "the publish request was sent" not in said and careful(said)
+
+
 def said_with_care(said: str) -> bool:
     """After the publish request the release may be public, so no message may say it is not, or tell to delete it."""
+    return "the publish request was sent, so the release may be public" in said and careful(said)
+
+
+def careful(said: str) -> bool:
+    """No message says that nothing is public, and only an entry marked Draft may be deleted."""
     return (
         "nothing was made public" not in said
-        and "the publish request was sent, so the release may be public" in said
         and f"https://github.com/{REPO}/releases" in said
         and "Marked Draft: delete that entry" in said
         and "Not marked Draft: it is published; leave it as it is and never delete it" in said
