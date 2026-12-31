@@ -22,6 +22,8 @@ before a tag asks the same question the tag will ask.
 * A public release without all three (one made by hand, or before drafts were used): exit 1. A re-run cannot finish it,
   because the files it would build are not known to be the files that are attached. The message says which files are
   there and that the way on is the next patch version (README.md, "If a release stops half-way").
+* More than one release for the tag (a draft beside the public one, or two drafts): exit 1. The message says to delete
+  only an entry marked Draft, and not to run the job again when one of them is already public.
 * The question could not be asked or the answer could not be read: exit 1. Not being able to tell is NOT read as "not
   published": the script fails closed, and the job can simply be run again.
 
@@ -117,10 +119,23 @@ def check(repo: str, tag: str) -> tuple[int, str]:
     if not found:
         return 0, f"ok: {tag} has no release yet, so none of its files is attached"
     if len(found) > 1:
+        # Only `draft: true` is a draft; anything else is taken to be public, which is the reading that deletes nothing.
+        if all(release.get("draft") is True for release in found):
+            then = (
+                "All of them are marked Draft now. Once every one is deleted and no entry for the tag is left, run the "
+                "job again. If one is no longer marked Draft when you look, do not run the job again"
+            )
+        else:
+            then = (
+                "One of them is already public, so do not run the job again, not even after deleting a draft: a "
+                "published version is never built a second time. If the public release is not complete, release the "
+                "next patch version"
+            )
         return 1, (
-            f"{len(found)} releases exist for {tag} (a draft beside the public one, for example), so it is not clear "
-            "which one the files would go to. Nothing was built, attested or attached. Open the Releases page, "
-            f"delete the one that should not be there (the tag stays), and run the job again ({HALF_WAY})."
+            f"{len(found)} releases exist for {tag}. Nothing was built, attested or attached. Open "
+            f"https://github.com/{repo}/releases and delete only an entry marked Draft (the tag stays). Never delete "
+            "an entry that is not marked Draft: it is published, and the tag of a deleted published release can never "
+            f"be used for a release again. {then} ({HALF_WAY})."
         )
     if found[0].get("draft") is True:
         return 1, (

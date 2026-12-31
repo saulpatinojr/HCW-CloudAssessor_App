@@ -41,8 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the advice to delete the entry, although it was public. GitHub's
   [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
   setting is on, so the tag of a deleted release could never be used for a release again. Now it says that the job sent no
-  publish request, that the release may be public all the same, and to delete only an entry marked "Draft". The files of
-  a release and their names are the same.
+  publish request, that the release may be public all the same, and to delete only an entry marked "Draft".
+  `scripts/refuse-published-release.py`, which runs before every build, had the same fault: with two releases for one tag
+  it said to delete "the one that should not be there". It now says to delete only an entry marked "Draft", and not to
+  run the job again when one of the two is already public. The files of a release and their names are the same.
 
 ### Changed
 
