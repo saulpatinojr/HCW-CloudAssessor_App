@@ -57,11 +57,18 @@ def test_publish_images_pushes_only_the_appliance_target():
     text = (ROOT / ".github" / "workflows" / "publish-images.yml").read_text(encoding="utf-8")
     doc = yaml.safe_load(text)
     steps = doc["jobs"]["build-scan-publish"]["steps"]
-    pushes = [s for s in steps if isinstance(s.get("with"), dict) and s["with"].get("push") is True]
+    # The one step that pushes: by digest, through `outputs`, with no tag (the tag is given after the attestation;
+    # tests/unit/test_refuse_published.py holds the order). No step has `push: true` and none pushes a tag by building.
+    assert not [s for s in steps if isinstance(s.get("with"), dict) and s["with"].get("push") is True]
+    pushes = [s for s in steps if isinstance(s.get("with"), dict) and "push=true" in str(s["with"].get("outputs", ""))]
     assert len(pushes) == 1 and pushes[0]["with"]["target"] == "appliance"
+    assert "tags" not in pushes[0]["with"], "the build pushes a digest; it gives it no tag"
+    assert pushes[0]["with"]["outputs"] == (
+        "type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true"
+    )
     assert "hcw-cloud-assessor-lab" in text and "hcw-addon-cloud-assessment" not in doc["env"]["IMAGE"]
     assert doc["env"]["IMAGE"] == "docker.io/hybridcloudworks/img-ca-appliance-app"
-    assert "${{ env.IMAGE }}:v${{ steps.version.outputs.version }}" in pushes[0]["with"]["tags"]
+    assert 'docker buildx imagetools create --tag "${IMAGE}:v${VERSION}" "${IMAGE}@${DIGEST}"' in text
     assert 'echo "image_tag: v${VERSION}"' in text
     assert "vars.DOCKERHUB_ENABLED" in text and "DOCKERHUB_OIDC_CONNECTIONID" in text
     assert pushes[0]["if"].count("startsWith(github.ref, 'refs/tags/v')") == 1, "a branch dispatch never pushes"
@@ -167,14 +174,14 @@ def test_the_engine_release_attaches_its_provenance_as_a_file_and_needs_no_key_a
     (job,) = doc["jobs"].values()
     assert job["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
     steps = job["steps"]
-    on_a_tag = "startsWith(github.ref, 'refs/tags/v')"
+    on_a_tag = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 
     def index(found) -> int:
         (n,) = [n for n, step in enumerate(steps) if found(step)]
         return n
 
     attest = index(lambda step: "actions/attest-build-provenance@" in step.get("uses", ""))
-    wheel = index(lambda step: 'gh release upload "$tag" dist/* --clobber' in step.get("run", ""))
+    wheel = index(lambda step: 'gh release upload "$tag" dist/*\n' in step.get("run", ""))
     provenance = index(lambda step: ".intoto.jsonl" in step.get("run", ""))
     pypi = index(lambda step: "uv publish" in step.get("run", ""))
     # The wheel the lab edition pins is attached first, so a problem with the provenance file cannot hold it back.
@@ -194,7 +201,7 @@ def test_the_engine_release_attaches_its_provenance_as_a_file_and_needs_no_key_a
     assert 'jq -c . "$BUNDLE" > "$provenance"' in run
     assert 'has("dsseEnvelope")' in run
     # Checked against both built files, offline (--bundle) and against this workflow, before it is attached.
-    verify, upload = run.index("gh attestation verify"), run.index('gh release upload "$tag" "$provenance" --clobber')
+    verify, upload = run.index("gh attestation verify"), run.index('gh release upload "$tag" "$provenance"\n')
     assert run.index('jq -c . "$BUNDLE"') < verify < upload
     assert "for file in dist/*; do" in run and '--bundle "$provenance"' in run
     assert '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-core.yml"' in run
@@ -227,7 +234,9 @@ def test_the_security_workflow_can_be_started_by_hand_without_changing_what_it_d
     assert triggers["workflow_dispatch"] is None, "no inputs: a manual run must behave like the scheduled one"
     assert triggers["schedule"] == [{"cron": "23 6 * * 1"}]
     text = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
-    assert text.count("github.event_name") == 1
+    # The concurrency block names the event as well. It decides which runs share a group, not what a run does, so
+    # the jobs alone are counted here; test_a_run_on_main_is_never_cancelled... holds the block itself.
+    assert text.split("\njobs:\n", 1)[1].count("github.event_name") == 1
     assert doc["jobs"]["dependency-review"]["if"] == "github.event_name == 'pull_request'"
     assert "secret-scan" in doc["jobs"] and "gitleaks/gitleaks-action@" in text
 
@@ -322,3 +331,107 @@ def test_no_checkout_in_any_workflow_leaves_the_token_on_disk():
                 found += 1
                 assert (step.get("with") or {}).get("persist-credentials") is False, path.name
     assert found >= 16, f"only {found} checkouts found; the workflow list or the YAML shape changed"
+
+
+PER_COMMIT_ON_PUSH = "${{ github.event_name == 'push' && github.sha || github.ref }}"
+
+
+def test_every_workflow_has_a_concurrency_group_and_every_job_a_time_limit():
+    """Without `concurrency` two runs for one pull request both run to the end; without `timeout-minutes` a job that
+    hangs runs for GitHub's default of six hours."""
+    for path in WORKFLOWS:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert isinstance(doc.get("concurrency"), dict), f"{path.name} has no concurrency block"
+        for name, job in doc["jobs"].items():
+            assert isinstance(job.get("timeout-minutes"), int), f"{path.name}: the job {name} has no timeout-minutes"
+
+
+def test_a_run_on_main_is_never_cancelled_and_a_newer_push_replaces_a_pull_request_run():
+    """The group of a push is named after its commit, so the next merge can neither cancel the run of the commit before
+    it nor take its place in the queue. Only a pull request's older run is cancelled."""
+    for name in ("ci.yml", "security.yml"):
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        prefix = name.removesuffix(".yml")
+        assert doc["concurrency"] == {
+            "group": f"{prefix}-${{{{ github.workflow }}}}-{PER_COMMIT_ON_PUSH}",
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+        }, name
+
+
+def test_a_tag_run_is_never_cancelled_and_shares_its_group_with_no_other_tag_or_workflow():
+    """A release cannot be taken back, so a run that a `v*` tag started always finishes. The group holds the workflow's
+    own name and the full ref, so two tags, a tag and a branch, and the three workflows of one tag never share one."""
+    for name in ("release.yml", "publish-core.yml", "publish-images.yml"):
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        prefix = name.removesuffix(".yml")
+        assert doc["concurrency"] == {"group": f"{prefix}-${{{{ github.ref }}}}", "cancel-in-progress": False}, name
+
+
+MANUAL_RUN_ONLY_ON_MAIN = "github.event_name != 'push' && github.ref != 'refs/heads/main'"
+# Two locks: the event is a push AND the ref is a v* tag. "Re-run jobs" keeps both, so a re-run is stopped by the
+# already-published checks instead (tests/unit/test_refuse_published.py).
+ON_A_TAG = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+# The tag filter of the three workflows a tag starts: vMAJOR.MINOR.PATCH only, as HCW-CloudCrawler_App writes it.
+TAG_FILTER = ["v[0-9]+.[0-9]+.[0-9]+"]
+# Every step that publishes, by a word of its own, and the condition it must keep. The guard below is the first lock
+# against a run started by hand on a v* tag; the event name in each condition is the second.
+PUBLISHING_STEPS = {
+    "publish-core.yml": {
+        "actions/attest-build-provenance@": ON_A_TAG,
+        'gh release upload "$tag" dist/*': ON_A_TAG,
+        'gh release upload "$tag" "$provenance"': ON_A_TAG,
+        "uv publish": f"{ON_A_TAG} && vars.PYPI_ENABLED == 'true'",
+    },
+    "publish-images.yml": {
+        "docker/login-action@": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+        "pushes: by digest": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+        "actions/attest-build-provenance@": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+        "docker buildx imagetools create --tag": f"steps.gate.outputs.push == 'true' && {ON_A_TAG}",
+    },
+}
+
+
+def _publishing_words(step: dict) -> str:
+    options = step.get("with") or {}
+    by_digest = "push=true" in str(options.get("outputs", "")) or options.get("push") is True
+    pushes = "pushes: by digest" if by_digest else ""
+    return "\n".join([step.get("uses", ""), step.get("run", ""), pushes])
+
+
+def test_a_manual_run_is_only_allowed_on_main_and_fails_at_once_elsewhere():
+    """Run workflow lets a person choose a `v*` tag as the ref. Before this guard the publishing steps looked only at
+    the ref, so such a run would build the version again: a new wheel in place of the one the lab edition pins by its
+    sha256, and an image tag moved to a new digest. Each publishing step now also needs the event to be a push. The
+    first step of each publish workflow stops any run that no tag push started unless it is on main. A tag push and a
+    manual run on main skip it, so both behave as before."""
+    for name, publishing in PUBLISHING_STEPS.items():
+        doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        assert set(doc[True]) == {"push", "workflow_dispatch"}, f"{name}: a new trigger needs its own look at the guard"
+        assert doc[True]["push"] == {"tags": TAG_FILTER} and doc[True]["workflow_dispatch"] is None, name
+        (job,) = doc["jobs"].values()
+        assert "if" not in job and "needs" not in job, f"{name}: the job's first step is the first thing that runs"
+        first, *rest = job["steps"]
+        assert first["name"] == "A manual run is only allowed on main", name
+        assert first["if"] == MANUAL_RUN_ONLY_ON_MAIN, name
+        # The ref reaches the shell through env, never pasted into the script, and the step uses nothing else.
+        assert set(first) == {"name", "if", "env", "run"} and first["env"] == {"REF": "${{ github.ref }}"}, name
+        run = first["run"]
+        assert "${{" not in run and "::error::" in run and "$REF" in run, name
+        assert run.rstrip().splitlines()[-1] == "exit 1", f"{name}: the step must fail the job"
+        # Nothing is fetched, set up or built before it, and no later step runs once it has failed.
+        assert "actions/checkout@" in rest[0]["uses"], name
+        for step in rest:
+            condition = str(step.get("if", ""))
+            skipped_after_a_failure = not re.search(r"\b(always|failure|cancelled)\(\)", condition)
+            assert skipped_after_a_failure or step.get("name") == "Report the findings the register does not accept", (
+                f"{name}: '{step.get('name')}' would still run after the guard failed"
+            )
+        # The publishing steps keep their conditions, and nothing can replace a file that is already published.
+        assert "--clobber" not in "\n".join(str(step.get("run", "")) for step in rest), name
+        for word, condition in publishing.items():
+            found = [s for s in rest if word in _publishing_words(s)]
+            assert len(found) == 1, f"{name}: expected one step with '{word}', found {len(found)}"
+            assert found[0]["if"] == condition, f"{name}: the step with '{word}' changed its condition"
+    # release.yml creates the GitHub Release and starts only on a tag push: there is no manual run to guard.
+    release = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    assert release[True] == {"push": {"tags": TAG_FILTER}}, "release.yml gained a trigger: give it the same guard"

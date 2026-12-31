@@ -22,8 +22,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A change that would break the lab edition now fails here, before the release.** The lab edition
+  (`HCW-CloudAssessor_AddOn`) installs the engine from a public release, and a release cannot be taken back. Until now
+  nothing here compared all the names it relies on with the last agreed version, so a renamed function or a removed field
+  could go out and be noticed only by the lab edition's own tests. A new test,
+  `packages/cloud-assessor-core/tests/test_public_surface.py`, compares what the lab edition uses (functions, their
+  parameters, the fields of its data models, a few fixed values and the criterion ids) with a committed copy
+  (`snapshots/public-surface.json`). When they differ it names each difference and says what to do: change the engine
+  back, or, if the change is meant, run `uv run python packages/cloud-assessor-core/tests/test_public_surface.py`,
+  review the diff and commit it. The engine itself does not change.
+
 ### Changed
 
+- **Workflow runs no longer get in each other's way, and no job can hang for hours.** Every workflow now has a
+  `concurrency` block (the setting that says which runs may not run at the same time). In `ci.yml` and `security.yml` a
+  newer push to a pull request cancels the older run for that pull request. A run on `main` is in a group named after
+  its commit, so the next merge can never cancel it or take its place. A run started by hand or on a schedule waits its
+  turn. The three workflows that a `v*` tag starts (`release.yml`, `publish-core.yml`, `publish-images.yml`) each have a
+  group of their own for each tag and are never cancelled, because a release cannot be taken back. Every job that had
+  no `timeout-minutes` (15 of them) now has one; without it a job that hangs runs for GitHub's default of six hours. The
+  checks get 5 or 10 minutes, about three times their longest successful run in the last 30 runs or more. The release
+  jobs get 10 to 45 minutes, far more than they have ever needed (the longest took 89 seconds), because stopping a
+  half-finished release is worse than waiting. No job is renamed, so the required checks are the same.
+  `tests/unit/test_workflows.py` holds the blocks and the limits.
 - **The logo file no longer carries an embedded file-credential record.** `src/cloud_assessor_appliance/web/logo.svg`
   held a C2PA record that the tool that saved it had added. Only that metadata is gone: the drawing is the same, and
   the file goes from 8.3 KB to 0.6 KB. No behavior changes.
@@ -43,6 +66,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in `tests/unit/test_workflows.py` follows. The earlier entries about the action stay as history. The copy in the
   Migrate Orchestrator App stays, because its weekly `rules-refresh.yml` uses it. To bring it back, copy the action and
   the rehearsal from that repository.
+
+### Fixed
+
+- **A publish workflow started by hand now runs only on `main`.** `publish-core.yml` (the engine wheel) and
+  `publish-images.yml` (the appliance image) can be started by hand as a dry run, a run that builds and checks
+  everything and publishes nothing. Their publishing steps were switched on by one thing only: the ref (the branch or
+  tag the run is on) being a `v*` tag. The **Run workflow** box lets a person choose a tag as the ref, and such a run
+  would have published that version a second time: a rebuilt wheel in place of the one the lab edition pins by its
+  sha256 checksum, and the image's version tag moved to a new image. Each of the two workflows now starts with a step,
+  "A manual run is only allowed on main", that stops any run no tag push started unless it is on `main`, before
+  anything is checked out or built. A tag push behaves as before, and so does a dry run on `main`. `release.yml` starts
+  only on a tag push, so it needed no change. No job is renamed, so the required checks are the same.
+  `tests/unit/test_workflows.py` holds the step, its condition and the conditions of the publishing steps.
+- **A release that is already published is not published again.** The fix above stops a run started by hand. It did
+  not stop **Re-run jobs** on an old release run, which keeps the tag: `publish-core.yml` would have built the wheel
+  again and put it over the one the lab edition pins by its sha256 (the uploads used `--clobber`, which replaces a
+  file), and `publish-images.yml` would have built a new image and moved the version tag to it. Now each of the two
+  asks first, in a step named "This version is not already published", and stops when the answer is yes or when it
+  cannot get an answer: `scripts/refuse-published-release.py` asks GitHub whether the release already holds the wheel,
+  the sdist or the provenance file, and `scripts/refuse-published-tag.sh` asks Docker Hub whether the image tag
+  exists (the script HCW-CloudCrawler_App uses). The dry runs ask the same question about the version they rehearse.
+  The uploads lost `--clobber`, so an upload that finds a file of the same name fails. The image is now pushed
+  without a tag and gets its `vX.Y.Z` tag last, after the attestation, so an image run that stops half-way leaves no
+  version tag and can be re-run; a wheel release that stopped after a file was attached cannot be finished by a
+  re-run, and the way on is the next patch version. Every publishing step now also needs the event to be a tag push,
+  not only the ref to be a tag. The three workflows a tag starts now start only for a tag of the form `vX.Y.Z`
+  (`v[0-9]+.[0-9]+.[0-9]+`), not for any tag that begins with `v`; every tag this repository has is of that form.
+  The check covers versions released from this change onward: a re-run uses the workflow as it was when its run
+  started, so the v0.4.0, v0.5.0 and v0.6.0 release runs must not be re-run (GitHub stops offering that 30 days
+  after a run started, at the end of January 2027).
+  The step that reports image-scan findings no longer prints "the register pass did not run" after a run that
+  stopped before the scan. No job is renamed. What to do before a release, on a re-run and after a release that
+  stopped half-way is in [README.md](README.md), "Releasing and versioning".
+  `tests/unit/test_refuse_published.py` holds the two scripts and the order of the steps.
 
 ## [0.6.0] - 2026-12-28
 
