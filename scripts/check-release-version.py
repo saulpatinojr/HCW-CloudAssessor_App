@@ -7,7 +7,7 @@ the code inside says another is worse. The check has two modes, both stdlib only
 * Without `--tag` (CI, every pull request, `make lint`): the version in the engine's `pyproject.toml`, the appliance's
   `pyproject.toml`, both `__version__` constants and both `uv.lock` entries must be the same plain `X.Y.Z`. This is the
   versioning policy in README.md "Releasing and versioning": one version for the engine, the appliance and the image.
-* With `--tag vX.Y.Z` (release.yml, publish-core.yml and publish-images.yml on a tag): the same, plus the tag must be
+* With `--tag vX.Y.Z` (publish-core.yml and publish-images.yml on a tag): the same, plus the tag must be
   `v` + that version, `CHANGELOG.md` must have a dated, non-empty `## [X.Y.Z] - YYYY-MM-DD` section and an empty
   `## [Unreleased]` section (so the release notes are complete), and, with `--ancestor-of REF`, the tagged commit must
   already be on that branch (only reviewed commits are released).

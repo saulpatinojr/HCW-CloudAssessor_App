@@ -7,26 +7,31 @@
 # the v0.3.1 tag was refused for exactly that after a green dry run that never read the changelog), then build the
 # cloud-assessor-core wheel and sdist, verify the wheel carries the catalog and the MIT licence text (byte for byte the
 # root LICENSE) and no cloud SDK and no Azure endpoint, verify the sdist carries the same licence text, attest
-# provenance, and attach both to the GitHub Release (release.yml creates it). The provenance (a signed statement of
-# which workflow run built the two files) is then also attached to the release as
+# provenance, and create the GitHub Release, whose notes are the CHANGELOG.md section for the version. The provenance (a
+# signed statement of which workflow run built the two files) is attached to the release as
 # cloud_assessor_core-X.Y.Z.intoto.jsonl, so a person can check a downloaded wheel without asking GitHub for the proof
 # (README.md, "Releasing and versioning", has the command). It is the file the attest step wrote, one JSON object per
-# line; it is signed with this run's own short-lived identity (no stored key, no secret), and the step checks both
-# files against it before it attaches it. It is attached in its own step AFTER the wheel, so a problem with it leaves
-# the wheel the AddOn pins in place and the job red; a manual run (the dry run) attests nothing, so that step is first
-# proven by the first release that follows it. PyPI trusted publishing is gated on the repository variable PYPI_ENABLED == 'true' [REVIEW REQUIRED]: `uv publish --trusted-publishing always`
+# line; it is signed with this run's own short-lived identity (no stored key, no secret), and both files are checked
+# against it before a release exists.
+# The release is made in one step, last (scripts/release-publish.py): a DRAFT, which only the repository's writers can
+# see, with the wheel, the sdist and the provenance file; then a check that it holds exactly those files; then one
+# request that publishes it. So a public release is always complete, and it can be locked: with GitHub's "immutable
+# releases" setting on, no file can be added to a published release. A draft starts no workflow, and nothing here waits
+# for a release event: publish-images.yml starts from the same tag, and the AddOn's core-update.yml asks on a schedule
+# for the latest release, which is never a draft. A manual run (the dry run) attests nothing and creates no release, so
+# those steps run for real only on a tag; tests/unit/test_release_publish.py runs the script against a stand-in for gh.
+# PyPI trusted publishing is gated on the repository variable PYPI_ENABLED == 'true' [REVIEW REQUIRED]: `uv publish --trusted-publishing always`
 # exchanges the job's OIDC token with PyPI; no registry token exists anywhere (docs: REFACTOR_APP.md 7.13, 11).
 # The AddOn pins the wheel this job attaches to the release, by URL and sha256
 # (https://github.com/saulpatinojr/HCW-CloudAssessor_App/releases/download/vX.Y.Z/cloud_assessor_core-X.Y.Z-py3-none-any.whl,
 # `uv lock` records the hash; AddOn core-update.yml bumps the tag), whether or not PyPI publishing is enabled. A git+https pin
 # cannot be verified by the AddOn image's `pip install --require-hashes`, which is why the asset, not the tag, is the contract.
-# A version is published once. Before anything is built, the job asks GitHub whether the release for the tag already
-# holds the wheel, the sdist or the provenance file (scripts/refuse-published-release.py) and stops, changing nothing,
-# when it does or when it cannot tell; the dry run asks the same about the tag it rehearses. The uploads have no
-# --clobber, so an upload that finds a file of the same name fails instead of replacing it. So "Re-run jobs" on a
-# release that finished, or that stopped after a file was attached, is refused: nothing checks that a second build is
-# the same file byte for byte, and the AddOn pins the wheel by its sha256. A run that stopped before anything was
-# attached can be re-run. README.md, "If a release stops half-way", says what to do in each case.
+# A version is published once. Before anything is built, the job asks GitHub whether a release, a draft included,
+# exists for the tag (scripts/refuse-published-release.py) and stops, changing nothing, when it does or when it cannot
+# tell; the dry run asks the same about the tag it rehearses. So "Re-run jobs" on a release that finished is refused:
+# nothing checks that a second build is the same file byte for byte, and the AddOn pins the wheel by its sha256. A run
+# that stopped before the release was published can be run again, once the draft it may have left is deleted by hand.
+# README.md, "If a release stops half-way", says what to do in each case.
 name: publish-core
 on:
   push:
@@ -73,10 +78,10 @@ jobs:
           set -euo pipefail
           if [ "$REF_TYPE" = "tag" ]; then mode=(--tag "$REF_NAME"); else mode=(--rehearse); fi
           python scripts/check-release-version.py "${mode[@]}" --ancestor-of origin/main
-      # A published version never changes: when the release for the tag already holds the wheel, the sdist or the
-      # provenance file, the job stops here, before anything is built, attested or attached. Not being able to tell
-      # also stops it (the script fails closed). The dry run asks the same about the tag it rehearses, so this step
-      # is proven before a tag needs it. It only reads; the token is the job's own.
+      # A published version never changes: when a release exists for the tag, a draft included, the job stops here,
+      # before anything is built, attested or attached. Not being able to tell also stops it (the script fails closed).
+      # The dry run asks the same about the tag it rehearses, so this step is proven before a tag needs it. It only
+      # reads; the token is the job's own.
       - name: This version is not already published (a file on a release is never replaced)
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
@@ -87,6 +92,12 @@ jobs:
           set -euo pipefail
           if [ "$REF_TYPE" = "tag" ]; then mode=(--tag "$REF_NAME"); else mode=(--rehearse); fi
           python -I scripts/refuse-published-release.py --repo "$GH_REPO" "${mode[@]}"
+      - name: Release notes from CHANGELOG.md
+        env: { REF_TYPE: "${{ github.ref_type }}", REF_NAME: "${{ github.ref_name }}" }
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then mode=(--tag "$REF_NAME"); else mode=(--rehearse); fi
+          python scripts/check-release-version.py "${mode[@]}" --notes-out release-notes.md
       - run: uv build --no-create-gitignore --package cloud-assessor-core --out-dir dist
       - name: Only the wheel and the sdist for this version were built, and the wheel's own version agrees
         env: { REF_TYPE: "${{ github.ref_type }}", REF_NAME: "${{ github.ref_name }}" }
@@ -151,16 +162,7 @@ jobs:
         id: attest
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with: { subject-path: "dist/*" }
-      - name: Attach the wheel and sdist to the GitHub Release (the provenance file follows in the next step)
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF#refs/tags/}"
-          for _ in 1 2 3 4 5 6; do gh release view "$tag" >/dev/null 2>&1 && break; sleep 10; done
-          # No overwrite flag: an upload that finds a file of the same name fails; it never replaces one.
-          gh release upload "$tag" dist/*
-      - name: Attach the provenance of the wheel and sdist to the GitHub Release (checked first)
+      - name: Keep the provenance as a file for the release, and check the wheel and the sdist against it
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", BUNDLE: "${{ steps.attest.outputs.bundle-path }}" }
         run: |
@@ -180,7 +182,14 @@ jobs:
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-core.yml" >/dev/null
             echo "provenance verified: $file"
           done
-          gh release upload "$tag" "$provenance"
+      # The only step that writes to the repository. Nothing is public until its last request, and it runs after every
+      # check: GitHub's "immutable releases" setting locks a release when it is published, so no file can follow later.
+      - name: Create the release as a draft with the three files, check it, then publish it once
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
+        run: |
+          python -I scripts/release-publish.py --repo "$GH_REPO" --tag "$TAG" --notes release-notes.md \
+            --dist dist --provenance provenance
       - name: PyPI trusted publishing (repository variable PYPI_ENABLED) [REVIEW REQUIRED]
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.PYPI_ENABLED == 'true'
         run: uv publish --trusted-publishing always dist/*

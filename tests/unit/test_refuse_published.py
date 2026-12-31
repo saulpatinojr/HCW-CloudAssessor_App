@@ -1,8 +1,8 @@
 """A version that is already published is not published again.
 
 "Re-run jobs" on an old release run keeps the `push` event and the tag, so the guard against a run started by hand does
-not stop it. Two scripts do: `scripts/refuse-published-release.py` (the GitHub Release already holds a file that
-publish-core.yml attaches) and `scripts/refuse-published-tag.sh` (the version tag already exists on Docker Hub). Both
+not stop it. Two scripts do: `scripts/refuse-published-release.py` (a GitHub Release, a draft included, exists for the
+tag) and `scripts/refuse-published-tag.sh` (the version tag already exists on Docker Hub). Both
 fail closed: not being able to tell is a failure, never "not published". The scripts run here against stand-ins for
 `gh` and `curl`; nothing in this file talks to GitHub or Docker Hub, and no image or wheel is built. The stand-ins show
 what the scripts do with an answer, not how GitHub or Docker Hub behave."""
@@ -89,19 +89,21 @@ def test_a_version_with_no_release_yet_may_go_on(github):
     assert calls == [("api", "--paginate", f"repos/{REPO}/releases?per_page=100")]
 
 
-@pytest.mark.parametrize("names", [(), ("notes.txt",), ("cloud_assessor_core-1.2.2-py3-none-any.whl",)])
-def test_a_release_that_holds_none_of_the_three_files_may_go_on(github, names):
-    """release.yml creates the release before the wheel is built, so an empty release is the normal state."""
+@pytest.mark.parametrize("names", [(), (WHEEL,), (WHEEL, SDIST, PROVENANCE)])
+def test_a_draft_left_by_an_earlier_run_is_refused_and_the_message_says_how_to_finish(github, names):
+    """Nobody outside can see a draft, so it can be deleted and the version finished; a person does the deleting."""
     state, _ = github
-    state["answer"] = answer([release(*names)])
+    state["answer"] = answer([release(*names, draft=True)])
     code, message = guard.check(REPO, TAG)
-    assert code == 0 and "holds none of the files this job attaches" in message
+    assert code == 1 and "an unfinished draft release exists for v1.2.3; nothing was changed" in message
+    assert f"Delete the draft on https://github.com/{REPO}/releases (the tag stays)" in message
+    assert "Re-run failed jobs" in message
+    assert "already published" not in message and "next patch version" not in message
 
 
-@pytest.mark.parametrize("draft", [False, True])
-def test_a_version_that_is_already_published_is_refused_and_says_nothing_was_changed(github, draft):
+def test_a_version_that_is_already_published_is_refused_and_says_nothing_was_changed(github):
     state, _ = github
-    state["answer"] = answer([release(WHEEL, SDIST, PROVENANCE, draft=draft)])
+    state["answer"] = answer([release(WHEEL, SDIST, PROVENANCE)])
     code, message = guard.check(REPO, TAG)
     assert code == 1
     assert "this version is already published; nothing was changed" in message
@@ -113,8 +115,9 @@ def test_a_version_that_is_already_published_is_refused_and_says_nothing_was_cha
 @pytest.mark.parametrize(
     ("present", "missing"),
     [
-        ((WHEEL, SDIST), (PROVENANCE,)),  # the provenance step failed after the wheel was attached
-        ((WHEEL,), (SDIST, PROVENANCE)),  # the upload of the two files was cut off
+        ((), (WHEEL, SDIST, PROVENANCE)),  # a public release made by hand: it may be locked, so no file can follow
+        ((WHEEL, SDIST), (PROVENANCE,)),
+        ((WHEEL,), (SDIST, PROVENANCE)),
         ((SDIST,), (WHEEL, PROVENANCE)),
         ((PROVENANCE,), (WHEEL, SDIST)),
         ((WHEEL, PROVENANCE), (SDIST,)),
@@ -128,7 +131,7 @@ def test_a_release_that_stopped_half_way_is_refused_and_names_the_next_patch_ver
     code, message = guard.check(REPO, TAG)
     assert code == 1
     assert "stopped half-way; nothing was changed" in message
-    assert f"already holds {', '.join(present)} but not {', '.join(missing)}" in message
+    assert f"already holds {', '.join(present) or 'none of the files'} but not {', '.join(missing)}" in message
     assert "release the next patch version" in message and "If a release stops half-way" in message
     assert "already published" not in message and not message.startswith("ok")
 
@@ -467,7 +470,7 @@ def test_only_two_status_codes_decide_and_everything_else_fails_closed():
 def workflow(name: str) -> tuple[str, dict, list[dict]]:
     text = (WORKFLOWS / name).read_text(encoding="utf-8").replace("\r\n", "\n")
     doc = yaml.safe_load(text)
-    (job,) = doc["jobs"].values() if name != "release.yml" else (doc["jobs"]["create"],)
+    (job,) = doc["jobs"].values()
     return text, doc, job["steps"]
 
 
@@ -480,10 +483,10 @@ def words(step: dict) -> str:
     return "\n".join([str(step.get("name", "")), str(step.get("uses", "")), str(step.get("run", ""))])
 
 
-def test_a_tag_starts_the_three_workflows_only_when_it_is_a_plain_version():
+def test_a_tag_starts_the_two_workflows_only_when_it_is_a_plain_version():
     """`v*` also matched `vtest` and `v1.2.3-rc.1`. The versioning policy is a plain X.Y.Z, every tag this repository
     has is one, and the release check refuses anything else, so the stricter filter stops no tag the owner uses."""
-    for name in ("release.yml", "publish-core.yml", "publish-images.yml"):
+    for name in ("publish-core.yml", "publish-images.yml"):
         text, doc, _ = workflow(name)
         assert TAG_FILTER in text, name
         assert doc[True]["push"] == {"tags": ["v[0-9]+.[0-9]+.[0-9]+"]}, name
@@ -496,7 +499,7 @@ def test_a_tag_starts_the_three_workflows_only_when_it_is_a_plain_version():
     assert "^v[0-9]+\\.[0-9]+\\.[0-9]+$" in (SCRIPTS / "refuse-published-tag.sh").read_text(encoding="utf-8")
 
 
-def test_the_engine_release_asks_before_it_builds_and_no_upload_can_replace_a_file():
+def test_the_engine_release_asks_before_it_builds_and_publishes_in_one_step_after_every_check():
     text, _, steps = workflow("publish-core.yml")
     guard_at = at(steps, lambda s: "refuse-published-release.py" in words(s))
     step = steps[guard_at]
@@ -517,15 +520,14 @@ def test_the_engine_release_asks_before_it_builds_and_no_upload_can_replace_a_fi
     version_check = at(steps, lambda s: "--ancestor-of origin/main" in words(s))
     build = at(steps, lambda s: "uv build" in words(s))
     attest = at(steps, lambda s: "actions/attest-build-provenance@" in words(s))
-    wheel = at(steps, lambda s: 'gh release upload "$tag" dist/*' in words(s))
-    provenance = at(steps, lambda s: 'gh release upload "$tag" "$provenance"' in words(s))
+    provenance = at(steps, lambda s: "gh attestation verify" in words(s))
+    published = at(steps, lambda s: "scripts/release-publish.py" in words(s))
     pypi = at(steps, lambda s: "uv publish" in words(s))
     assert steps[0]["name"] == "A manual run is only allowed on main", "the guard of #160 is still first"
-    assert 0 < version_check < guard_at < build < attest < wheel < provenance < pypi
-    # No upload can overwrite: the flag is gone from every command (the header comment may still name it).
-    code = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
-    assert "--clobber" not in code and code.count("gh release upload") == 2
-    for position in (attest, wheel, provenance):
+    assert 0 < version_check < guard_at < build < attest < provenance < published < pypi
+    # No upload can overwrite, and no step outside the script touches a release.
+    assert "--clobber" not in text and "gh release" not in text
+    for position in (attest, provenance, published):
         assert steps[position]["if"] == ON_A_TAG
     assert steps[pypi]["if"] == f"{ON_A_TAG} && vars.PYPI_ENABLED == 'true'"
     assert "continue-on-error" not in text

@@ -20,7 +20,6 @@ def test_workflow_set_is_complete():
         "publish-core.yml",
         "publish-images.yml",
         "register-expiry.yml",
-        "release.yml",
         "repository-admin.yml",
         "security.yml",
     ]
@@ -143,7 +142,6 @@ def test_the_release_version_guard_runs_before_anything_is_built_or_published():
     guard = "scripts/check-release-version.py"
     assert (ROOT / guard).is_file()
     first_publishing = {
-        "release.yml": "gh release create",
         "publish-core.yml": "uv build",
         "publish-images.yml": "docker/",
     }
@@ -160,7 +158,7 @@ def test_the_release_version_guard_runs_before_anything_is_built_or_published():
         # the manual run (the dry run) rehearses: the v0.3.1 tag was refused after a dry run that skipped the changelog
         assert "mode=(--rehearse)" in text and "checks that need a tag are skipped" not in text, name
         assert "scripts/check-release-version.py\n" not in text, f"{name}: no bare call that checks only the versions"
-    assert "--notes-out" in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "--notes-out" in (ROOT / ".github" / "workflows" / "publish-core.yml").read_text(encoding="utf-8")
     assert "uv run python " + guard in (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "uv run python " + guard in (ROOT / "Makefile").read_text(encoding="utf-8")
 
@@ -181,15 +179,15 @@ def test_the_engine_release_attaches_its_provenance_as_a_file_and_needs_no_key_a
         return n
 
     attest = index(lambda step: "actions/attest-build-provenance@" in step.get("uses", ""))
-    wheel = index(lambda step: 'gh release upload "$tag" dist/*\n' in step.get("run", ""))
     provenance = index(lambda step: ".intoto.jsonl" in step.get("run", ""))
+    release = index(lambda step: "scripts/release-publish.py" in step.get("run", ""))
     pypi = index(lambda step: "uv publish" in step.get("run", ""))
-    # The wheel the lab edition pins is attached first, so a problem with the provenance file cannot hold it back.
-    assert attest < wheel < provenance < pypi
+    # Everything is made and checked before a release exists: a public release is complete, or there is none.
+    assert attest < provenance < release < pypi
     assert steps[attest]["id"] == "attest" and steps[attest]["with"] == {"subject-path": "dist/*"}
     step = steps[provenance]
     # Only on a tag, like the attest step it reads from: a manual run (the dry run) attests and attaches nothing.
-    assert steps[attest]["if"] == on_a_tag and steps[wheel]["if"] == on_a_tag and step["if"] == on_a_tag
+    assert steps[attest]["if"] == on_a_tag and steps[release]["if"] == on_a_tag and step["if"] == on_a_tag
     assert step["env"] == {
         "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
         "BUNDLE": "${{ steps.attest.outputs.bundle-path }}",
@@ -200,9 +198,8 @@ def test_the_engine_release_attaches_its_provenance_as_a_file_and_needs_no_key_a
     # One JSON object per line whatever the attest step wrote, and it is a signed bundle, not an empty file.
     assert 'jq -c . "$BUNDLE" > "$provenance"' in run
     assert 'has("dsseEnvelope")' in run
-    # Checked against both built files, offline (--bundle) and against this workflow, before it is attached.
-    verify, upload = run.index("gh attestation verify"), run.index('gh release upload "$tag" "$provenance"\n')
-    assert run.index('jq -c . "$BUNDLE"') < verify < upload
+    # Checked against both built files, offline (--bundle) and against this workflow, before a release is made.
+    assert run.index('jq -c . "$BUNDLE"') < run.index("gh attestation verify")
     assert "for file in dist/*; do" in run and '--bundle "$provenance"' in run
     assert '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-core.yml"' in run
     # Nothing is written into dist/: the build check, the PyPI step and the artifact see the wheel and the sdist only.
@@ -218,11 +215,26 @@ def test_the_engine_release_attaches_its_provenance_as_a_file_and_needs_no_key_a
     assert "gh attestation verify cloud_assessor_core-" in readme and ".intoto.jsonl" in readme
 
 
-def test_release_creation_needs_the_check_job_and_only_it_holds_write_permission():
-    doc = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
-    assert doc["jobs"]["create"]["needs"] == "check"
-    assert "permissions" not in doc["jobs"]["check"]
-    assert doc["jobs"]["create"]["permissions"] == {"contents": "write"}
+def test_one_step_makes_the_release_and_no_workflow_adds_a_file_to_one_or_waits_for_a_release_event():
+    """With GitHub's immutable releases setting on, a published release takes no more files, so the only way to make one
+    is scripts/release-publish.py: a draft with every file, then publish. A draft emits no event a workflow could start
+    from, and neither does a release made with GITHUB_TOKEN, so nothing may depend on `on: release`."""
+    for path in WORKFLOWS:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert "release" not in doc.get("on", doc.get(True)), path.name
+        for step in _steps(path.name):
+            assert not re.search(r"gh release (create|upload|edit|delete)", str(step.get("run", ""))), path.name
+    steps = _steps("publish-core.yml")
+    (release,) = [step for step in steps if "scripts/release-publish.py" in str(step.get("run", ""))]
+    assert release["env"] == {
+        "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+        "GH_REPO": "${{ github.repository }}",
+        "TAG": "${{ github.ref_name }}",
+    }
+    assert "${{" not in release["run"] and "--notes release-notes.md" in release["run"]
+    # The notes are written on the dry run too, so a changelog section that cannot be read is found before the tag.
+    (notes,) = [step for step in steps if "--notes-out release-notes.md" in str(step.get("run", ""))]
+    assert "if" not in notes and steps.index(notes) < steps.index(release)
 
 
 def test_the_security_workflow_can_be_started_by_hand_without_changing_what_it_does_on_a_schedule():
@@ -330,7 +342,7 @@ def test_no_checkout_in_any_workflow_leaves_the_token_on_disk():
             if str(step.get("uses", "")).lower().startswith("actions/checkout@"):
                 found += 1
                 assert (step.get("with") or {}).get("persist-credentials") is False, path.name
-    assert found >= 16, f"only {found} checkouts found; the workflow list or the YAML shape changed"
+    assert found >= 15, f"only {found} checkouts found; the workflow list or the YAML shape changed"
 
 
 PER_COMMIT_ON_PUSH = "${{ github.event_name == 'push' && github.sha || github.ref }}"
@@ -360,8 +372,8 @@ def test_a_run_on_main_is_never_cancelled_and_a_newer_push_replaces_a_pull_reque
 
 def test_a_tag_run_is_never_cancelled_and_shares_its_group_with_no_other_tag_or_workflow():
     """A release cannot be taken back, so a run that a `v*` tag started always finishes. The group holds the workflow's
-    own name and the full ref, so two tags, a tag and a branch, and the three workflows of one tag never share one."""
-    for name in ("release.yml", "publish-core.yml", "publish-images.yml"):
+    own name and the full ref, so two tags, a tag and a branch, and the two workflows of one tag never share one."""
+    for name in ("publish-core.yml", "publish-images.yml"):
         doc = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
         prefix = name.removesuffix(".yml")
         assert doc["concurrency"] == {"group": f"{prefix}-${{{{ github.ref }}}}", "cancel-in-progress": False}, name
@@ -371,15 +383,14 @@ MANUAL_RUN_ONLY_ON_MAIN = "github.event_name != 'push' && github.ref != 'refs/he
 # Two locks: the event is a push AND the ref is a v* tag. "Re-run jobs" keeps both, so a re-run is stopped by the
 # already-published checks instead (tests/unit/test_refuse_published.py).
 ON_A_TAG = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
-# The tag filter of the three workflows a tag starts: vMAJOR.MINOR.PATCH only, as HCW-CloudCrawler_App writes it.
+# The tag filter of the two workflows a tag starts: vMAJOR.MINOR.PATCH only, as HCW-CloudCrawler_App writes it.
 TAG_FILTER = ["v[0-9]+.[0-9]+.[0-9]+"]
 # Every step that publishes, by a word of its own, and the condition it must keep. The guard below is the first lock
 # against a run started by hand on a v* tag; the event name in each condition is the second.
 PUBLISHING_STEPS = {
     "publish-core.yml": {
         "actions/attest-build-provenance@": ON_A_TAG,
-        'gh release upload "$tag" dist/*': ON_A_TAG,
-        'gh release upload "$tag" "$provenance"': ON_A_TAG,
+        "scripts/release-publish.py": ON_A_TAG,
         "uv publish": f"{ON_A_TAG} && vars.PYPI_ENABLED == 'true'",
     },
     "publish-images.yml": {
@@ -432,6 +443,3 @@ def test_a_manual_run_is_only_allowed_on_main_and_fails_at_once_elsewhere():
             found = [s for s in rest if word in _publishing_words(s)]
             assert len(found) == 1, f"{name}: expected one step with '{word}', found {len(found)}"
             assert found[0]["if"] == condition, f"{name}: the step with '{word}' changed its condition"
-    # release.yml creates the GitHub Release and starts only on a tag push: there is no manual run to guard.
-    release = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
-    assert release[True] == {"push": {"tags": TAG_FILTER}}, "release.yml gained a trigger: give it the same guard"
