@@ -282,8 +282,7 @@ RUNNER_DEFAULT_ALLOWED: dict[str, str] = {}
 # 2026-11-14: every other script a workflow step here calls starts no runtime the command check cannot see. The Python
 # scripts (check-catalog.py, check-docs-governance.py, check-release-version.py) are run with `uv run python`, which
 # the check reads, and start only git; scripts/check_uv_pins.py is run with `python`, which the check reads too, and
-# starts nothing; scripts/check-versions.sh runs sed and awk only; the composite action .github/actions/self-merging-pr
-# runs gh only.
+# starts nothing; scripts/check-versions.sh runs sed and awk only.
 INDIRECT_RUNTIME: dict[str, str] = {
     "ci.yml > lint > uv.lock matches pyproject.toml and both requirements exports > python": (
         "`bash scripts/check-lockfiles.sh` runs `uv lock --check`, then scripts/export-lockfiles.sh (`uv export`)"
