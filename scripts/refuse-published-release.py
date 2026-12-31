@@ -1,11 +1,10 @@
-"""Refuse to go on when the GitHub Release for a version already holds a file that publish-core.yml attaches.
+"""Refuse to go on when a GitHub Release, a draft included, already exists for a version.
 
 Why this exists: a published version must never change. publish-core.yml builds the engine wheel and the sdist and
-attaches them, with their provenance file, to the GitHub Release for the tag. Nothing checks that a second build of
+publishes them, with their provenance file, on the GitHub Release for the tag. Nothing checks that a second build of
 the same commit is the same file byte for byte, and the lab edition pins the wheel by its sha256. "Re-run jobs" on an
 old release run keeps the tag, so without this check it would build the version again and attach it a second time.
-With it, the re-run stops here, before anything is built, attested or attached, and changes nothing. The upload steps
-have no `--clobber` either, so an upload that finds a file of the same name fails instead of replacing it.
+With it, the re-run stops here, before anything is built, attested or attached, and changes nothing.
 
 How it asks: one question to GitHub through the GitHub CLI (`gh`, authenticated by `GH_TOKEN` in the workflow), "which
 releases, drafts included, does this repository have?". Stdlib only; run it with `python -I`.
@@ -16,12 +15,13 @@ releases, drafts included, does this repository have?". Stdlib only; run it with
 `--rehearse` takes the tag to be `v` + the engine's version, as scripts/check-release-version.py does, so the dry run
 before a tag asks the same question the tag will ask.
 
-* No release for the tag yet, or a release that holds none of the three files: exit 0, the run may go on
-  (release.yml creates the release; the upload step waits for it).
-* The release holds all three files: exit 1, "this version is already published; nothing was changed".
-* The release holds some of them (a release that stopped half-way): exit 1. A re-run cannot finish it, because the
-  files it would build are not known to be the files that are attached. The message says which files are there
-  and that the way on is the next patch version (README.md, "If a release stops half-way").
+* No release for the tag yet: exit 0, the run may go on (scripts/release-publish.py creates it, as a draft, at the end).
+* A draft, whatever it holds: exit 1. An earlier run stopped before it published. Only the repository's writers can see
+  a draft, so nothing can have pinned its files: the message says to delete it and run the job again.
+* A public release with all three files: exit 1, "this version is already published; nothing was changed".
+* A public release without all three (one made by hand, or before drafts were used): exit 1. A re-run cannot finish it,
+  because the files it would build are not known to be the files that are attached. The message says which files are
+  there and that the way on is the next patch version (README.md, "If a release stops half-way").
 * The question could not be asked or the answer could not be read: exit 1. Not being able to tell is NOT read as "not
   published": the script fails closed, and the job can simply be run again.
 
@@ -122,14 +122,19 @@ def check(repo: str, tag: str) -> tuple[int, str]:
             "which one the files would go to. Nothing was built, attested or attached. Open the Releases page, "
             f"delete the one that should not be there (the tag stays), and run the job again ({HALF_WAY})."
         )
+    if found[0].get("draft") is True:
+        return 1, (
+            f"an unfinished draft release exists for {tag}; nothing was changed. An earlier run stopped before it "
+            "published the release. Only people who can write to this repository can see a draft, so nobody can have "
+            f"used its files. Delete the draft on https://github.com/{repo}/releases (the tag stays), then press "
+            f"Re-run failed jobs ({HALF_WAY})."
+        )
     names = attached(found[0])
     if names is None:
         return 1, cannot_tell(tag, f"the files of the release for {tag} could not be read")
     expected = expected_names(tag)
     present = [name for name in expected if name in names]
     missing = [name for name in expected if name not in names]
-    if not present:
-        return 0, f"ok: the release for {tag} holds none of the files this job attaches"
     if not missing:
         return 1, (
             f"this version is already published; nothing was changed. The release for {tag} already holds "
@@ -137,8 +142,9 @@ def check(repo: str, tag: str) -> tuple[int, str]:
             "sha256, and nothing checks that a second build is the same file byte for byte. If this is a re-run of a "
             "release that finished, there is nothing left to do; if a change is needed, release the next version."
         )
+    held = ", ".join(present) or "none of the files"
     return 1, (
-        f"the release for {tag} stopped half-way; nothing was changed. It already holds {', '.join(present)} but not "
+        f"the release for {tag} stopped half-way; nothing was changed. It already holds {held} but not "
         f"{', '.join(missing)}. A re-run cannot finish it: it would build new files, and a file on a release is never "
         "replaced. The files that are there stay as they are. To get a complete release, release the next patch "
         f"version ({HALF_WAY})."

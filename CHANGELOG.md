@@ -36,11 +36,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A release becomes public only when it is complete.** Until now `release.yml` published an empty GitHub Release and
+  `publish-core.yml` added the wheel, the sdist and the provenance file to it afterwards. GitHub's immutable releases
+  setting, which locks a release when it is published, would have refused those files. Now `publish-core.yml` makes the
+  release itself, in one step after every check: `scripts/release-publish.py` creates a draft (which only people who can write to the
+  repository can see) with the three files and the notes from this changelog, checks that it holds exactly those files
+  (GitHub must report the same sha256 for each) and that the tag still points at the commit that was built,
+  and then publishes it once. `release.yml` is removed. A run that stops before the release is published leaves nothing
+  public, so it can be finished: delete the draft and press **Re-run failed jobs**. Before this, a wheel release that
+  stopped after a file was attached needed a new version number. `scripts/refuse-published-release.py` now stops for any
+  release that exists for the tag, a draft included. The published files, their names and their addresses are the same,
+  so nothing changes for the lab edition, except that it can no longer see a release whose wheel is still missing.
+  Switching the setting on is a separate step for the owner. [README.md](README.md), "Releasing and versioning", has the
+  steps; `tests/unit/test_release_publish.py` runs the script against a stand-in for GitHub.
 - **Workflow runs no longer get in each other's way, and no job can hang for hours.** Every workflow now has a
   `concurrency` block (the setting that says which runs may not run at the same time). In `ci.yml` and `security.yml` a
   newer push to a pull request cancels the older run for that pull request. A run on `main` is in a group named after
   its commit, so the next merge can never cancel it or take its place. A run started by hand or on a schedule waits its
-  turn. The three workflows that a `v*` tag starts (`release.yml`, `publish-core.yml`, `publish-images.yml`) each have a
+  turn. The workflows that a `v*` tag starts (`publish-core.yml`, `publish-images.yml`) each have a
   group of their own for each tag and are never cancelled, because a release cannot be taken back. Every job that had
   no `timeout-minutes` (15 of them) now has one; without it a job that hangs runs for GitHub's default of six hours. The
   checks get 5 or 10 minutes, about three times their longest successful run in the last 30 runs or more. The release
@@ -76,22 +89,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   would have published that version a second time: a rebuilt wheel in place of the one the lab edition pins by its
   sha256 checksum, and the image's version tag moved to a new image. Each of the two workflows now starts with a step,
   "A manual run is only allowed on main", that stops any run no tag push started unless it is on `main`, before
-  anything is checked out or built. A tag push behaves as before, and so does a dry run on `main`. `release.yml` starts
-  only on a tag push, so it needed no change. No job is renamed, so the required checks are the same.
+  anything is checked out or built. A tag push behaves as before, and so does a dry run on `main`. No job is
+  renamed, so the required checks are the same.
   `tests/unit/test_workflows.py` holds the step, its condition and the conditions of the publishing steps.
 - **A release that is already published is not published again.** The fix above stops a run started by hand. It did
   not stop **Re-run jobs** on an old release run, which keeps the tag: `publish-core.yml` would have built the wheel
   again and put it over the one the lab edition pins by its sha256 (the uploads used `--clobber`, which replaces a
   file), and `publish-images.yml` would have built a new image and moved the version tag to it. Now each of the two
   asks first, in a step named "This version is not already published", and stops when the answer is yes or when it
-  cannot get an answer: `scripts/refuse-published-release.py` asks GitHub whether the release already holds the wheel,
-  the sdist or the provenance file, and `scripts/refuse-published-tag.sh` asks Docker Hub whether the image tag
+  cannot get an answer: `scripts/refuse-published-release.py` asks GitHub whether a release exists for the tag,
+  and `scripts/refuse-published-tag.sh` asks Docker Hub whether the image tag
   exists (the script HCW-CloudCrawler_App uses). The dry runs ask the same question about the version they rehearse.
-  The uploads lost `--clobber`, so an upload that finds a file of the same name fails. The image is now pushed
+  No upload uses `--clobber` any more, so no file is ever replaced. The image is now pushed
   without a tag and gets its `vX.Y.Z` tag last, after the attestation, so an image run that stops half-way leaves no
-  version tag and can be re-run; a wheel release that stopped after a file was attached cannot be finished by a
-  re-run, and the way on is the next patch version. Every publishing step now also needs the event to be a tag push,
-  not only the ref to be a tag. The three workflows a tag starts now start only for a tag of the form `vX.Y.Z`
+  version tag and can be re-run. Every publishing step now also needs the event to be a tag push,
+  not only the ref to be a tag. The workflows a tag starts now start only for a tag of the form `vX.Y.Z`
   (`v[0-9]+.[0-9]+.[0-9]+`), not for any tag that begins with `v`; every tag this repository has is of that form.
   The check covers versions released from this change onward: a re-run uses the workflow as it was when its run
   started, so the v0.4.0, v0.5.0 and v0.6.0 release runs must not be re-run (GitHub stops offering that 30 days
